@@ -1,0 +1,41 @@
+gdk/macos: 文字列の MIME 型 text/plain;charset=utf-8 と UTI public.utf8-plain-text を直接対応させる
+
+理由: OS X 10.11 では GLib の型の変換 (g_content_type_*) がこの組を対応させない (2026-12-13 実測、10.11 の実機):
+  public.utf8-plain-text → application/octet-stream
+  text/plain;charset=utf-8 → dyn.agq81k3p2su11a5dbrf1d025kqf3hg3pypu81n7dgfy6a
+そのため GTK が書いた文字列は dyn.* の型だけに載り、ほかのアプリ (pbpaste 等) からは空に見える。
+ほかのアプリが書いた文字列は octet-stream として扱われ、GTK の読み取りは
+"No compatible transfer format found" で失敗する。
+変更: 2 つの変換関数で、この組を GLib に問い合わせる前に直接対応させる。
+読み取りの側は、上流にもともと text/plain;charset=utf-8 を stringForType: で読む経路がある。
+新しい macOS で GLib がこの組をどう変換するかは確かめていない。
+検査: tests/test_input_clipboard.sh
+
+--- a/gdk/macos/gdkmacospasteboard.c
++++ b/gdk/macos/gdkmacospasteboard.c
+@@ -42,6 +42,12 @@
+       GDK_DEBUG (DND, "From UTI %s to mime-type application/x-color", [type UTF8String]);
+       return g_intern_string ("application/x-color");
+     }
++  else if ([type isEqualToString:NSPasteboardTypeString])
++    {
++      /* 10.11 では g_content_type_get_mime_type が application/octet-stream を返す */
++      GDK_DEBUG (DND, "From UTI %s to mime-type text/plain;charset=utf-8", [type UTF8String]);
++      return g_intern_string ("text/plain;charset=utf-8");
++    }
+   else if ((mime_type = g_content_type_get_mime_type ([type UTF8String])))
+     {
+       const gchar *intern = g_intern_string (mime_type);
+@@ -75,6 +81,12 @@
+       GDK_DEBUG (DND, "From mime-type %s to UTI %s", mime_type, [NSPasteboardTypeColor UTF8String]);
+       return [NSPasteboardTypeColor retain];
+     }
++  else if (g_strcmp0 (mime_type, "text/plain;charset=utf-8") == 0)
++    {
++      /* 10.11 では g_content_type_from_mime_type が dyn.* の仮の型を返す */
++      GDK_DEBUG (DND, "From mime-type %s to UTI %s", mime_type, [NSPasteboardTypeString UTF8String]);
++      return [NSPasteboardTypeString retain];
++    }
+   else if ((uti_str = g_content_type_from_mime_type (mime_type)))
+     {
+       NSString *uti = [[NSString alloc] initWithUTF8String:uti_str];

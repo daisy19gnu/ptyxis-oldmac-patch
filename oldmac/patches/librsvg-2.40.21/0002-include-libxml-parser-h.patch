@@ -1,0 +1,17 @@
+rsvg-private.h: libxml/parser.h を明示して読み込む
+
+理由: libxml2 2.15.4 の libxml/SAX.h は非推奨の警告を出すだけで中身が無く、以前のように parser.h を
+読み込まない。"rsvg-private.h:174:5: error: unknown type name 'xmlParserCtxtPtr'" で止まる (2026-12-13、10.11 の実機)。
+変更: SAX.h の直後で parser.h を読み込む。どの版から SAX.h が空になったかは確かめていない。
+
+--- a/rsvg-private.h
++++ b/rsvg-private.h
+@@ -32,6 +32,8 @@
+ #include "rsvg.h"
+ 
+ #include <libxml/SAX.h>
++/* libxml2 2.15.4 の SAX.h は中身が無い (parser.h を読み込まない)。xmlParserCtxtPtr のために明示する */
++#include <libxml/parser.h>
+ #include <libxml/xmlmemory.h>
+ #include <pango/pango.h>
+ #include <glib.h>

@@ -1,0 +1,28 @@
+Link libobjc on macOS and build the macOS source files there.
+
+patch-src_ptyxis-terminal_c-super-keys-macos calls the Objective-C
+runtime (objc_msgSend) from C. ptyxis-macos-preedit.c,
+ptyxis-macos-pty-size.c and ptyxis-macos-relocate.c (from the
+patch-src_ptyxis-macos-*_c patches) are built only on macOS.
+
+--- src/meson.build.orig
++++ src/meson.build
+@@ -93,6 +93,18 @@
+   ptyxis_deps += [dependency('libportal-gtk4')]
+ endif
+ 
++# ptyxis-terminal.c hands Super keys back to AppKit through the
++# Objective-C runtime.  ptyxis-macos-preedit.c adds the preedit-start
++# and preedit-end signals that GTK's macOS input method does not emit.
++# ptyxis-macos-pty-size.c sets the terminal size again when VTE has read
++# 0 columns from the pty.  ptyxis-macos-relocate.c finds the agent and the
++# translations relative to the program, for Ptyxis.app in any folder.
++if host_machine.system() == 'darwin'
++  ptyxis_deps += [cc.find_library('objc')]
++  ptyxis_sources += ['ptyxis-macos-preedit.c', 'ptyxis-macos-pty-size.c',
++                     'ptyxis-macos-relocate.c']
++endif
++
+ ptyxis_c_args = [
+   release_link_args,
+   '-DG_LOG_DOMAIN="Ptyxis"',

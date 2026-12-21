@@ -1,0 +1,16 @@
+Link CoreFoundation on macOS.
+
+main.c reads the user's language and region through CoreFoundation to
+set LANG when Ptyxis is started without it (patch-src_main_c-oldmac-locale).
+
+--- src/meson.build.orig
++++ src/meson.build
+@@ -101,6 +101,8 @@
+ # translations relative to the program, for Ptyxis.app in any folder.
+ if host_machine.system() == 'darwin'
+   ptyxis_deps += [cc.find_library('objc')]
++  # main.c sets LANG from the user's language and region (CoreFoundation)
++  ptyxis_deps += [dependency('appleframeworks', modules: ['CoreFoundation'])]
+   ptyxis_sources += ['ptyxis-macos-preedit.c', 'ptyxis-macos-pty-size.c',
+                      'ptyxis-macos-relocate.c']
+ endif

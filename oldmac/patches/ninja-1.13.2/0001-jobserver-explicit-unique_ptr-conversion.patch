@@ -1,0 +1,18 @@
+clang 8 (Apple LLVM 8.0.0, OS X 10.11) 向け: 派生クラスの unique_ptr を基底クラスの unique_ptr として返す
+
+理由: `return client;` は unique_ptr<PosixJobserverClient> を unique_ptr<Jobserver::Client> として返す。
+新しいコンパイラは return 時に暗黙の move で変換する (CWG 1579) が、clang 8 は行わず次で止まる
+(logs/2026-12-12/019-bootstrap-ninja-1.13.2.log):
+  src/jobserver-posix.cc:130:10: error: no viable conversion from returned value of type
+  'unique_ptr<PosixJobserverClient>' to function return type 'unique_ptr<Jobserver::Client>'
+変更: 明示的に move して基底クラスの unique_ptr を作って返す。挙動は同じ。
+
+--- a/src/jobserver-posix.cc	2025-11-21 01:26:20.000000000 +0900
++++ b/src/jobserver-posix.cc	2026-12-12 16:06:45.585407818 +0900
+@@ -127,5 +127,5 @@
+   }
+   if (!success)
+     client.reset();
+-  return client;
++  return std::unique_ptr<Jobserver::Client>(std::move(client));
+ }

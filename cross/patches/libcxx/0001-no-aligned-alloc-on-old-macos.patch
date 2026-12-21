@@ -1,0 +1,20 @@
+libc++: OS X 10.11 には aligned_alloc が無い
+
+aligned_alloc は macOS 10.15 から。10.11 のヘッダでは
+"error: no member named 'aligned_alloc' in the global namespace" でコンパイルできない。
+Apple では posix_memalign (10.6 から) を使う。
+
+--- a/libcxx/src/include/aligned_alloc.h	2026-12-20 14:22:48.693603978 +0900
++++ b/libcxx/src/include/aligned_alloc.h	2026-12-20 14:22:48.699549470 +0900
+@@ -30,8 +30,9 @@
+ #  if defined(_LIBCPP_MSVCRT_LIKE)
+   return ::_aligned_malloc(__size, __alignment);
+ 
+-// Android only provides aligned_alloc when targeting API 28 or higher.
+-#  elif !defined(__ANDROID__) || __ANDROID_API__ >= 28
++// Android only provides aligned_alloc when targeting API 28 or higher, and
++// macOS from 10.15; posix_memalign is used there.
++#  elif (!defined(__ANDROID__) || __ANDROID_API__ >= 28) && !defined(__APPLE__)
+   // aligned_alloc() requires that __size is a multiple of __alignment,
+   // but for C++ [new.delete.general], only states "if the value of an
+   // alignment argument passed to any of these functions is not a valid

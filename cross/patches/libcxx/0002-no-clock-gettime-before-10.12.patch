@@ -1,0 +1,60 @@
+libc++: OS X 10.11 には clock_gettime が無い
+
+clock_gettime は macOS 10.12 から。10.11 のヘッダでは
+"error: use of undeclared identifier 'CLOCK_REALTIME'" と
+"error: use of undeclared identifier 'CLOCK_MONOTONIC_RAW'" でコンパイルできない。
+ヘッダに CLOCK_REALTIME が無いときは、system_clock は gettimeofday、
+steady_clock は mach_absolute_time を使う。
+
+--- a/libcxx/src/chrono.cpp	2026-12-20 14:23:53.663518349 +0900
++++ b/libcxx/src/chrono.cpp	2026-12-20 14:23:53.682960609 +0900
+@@ -36,8 +36,10 @@
+ 
+ // OpenBSD and GPU do not have a fully conformant suite of POSIX timers, but
+ // it does have clock_gettime and CLOCK_MONOTONIC which is all we need.
+-#if defined(__APPLE__) || defined(__gnu_hurd__) || defined(__OpenBSD__) || defined(__AMDGPU__) ||                      \
+-    defined(__NVPTX__) || (defined(_POSIX_TIMERS) && _POSIX_TIMERS > 0)
++// macOS has clock_gettime from 10.12; the headers of older systems do not
++// declare it (no CLOCK_REALTIME), and gettimeofday is used there.
++#if (defined(__APPLE__) && defined(CLOCK_REALTIME)) || defined(__gnu_hurd__) || defined(__OpenBSD__) ||              \
++    defined(__AMDGPU__) || defined(__NVPTX__) || (defined(_POSIX_TIMERS) && _POSIX_TIMERS > 0)
+ #  define _LIBCPP_HAS_CLOCK_GETTIME
+ #endif
+ 
+@@ -170,7 +172,21 @@
+ 
+ #if _LIBCPP_HAS_MONOTONIC_CLOCK
+ 
+-#  if defined(__APPLE__)
++#  if defined(__APPLE__) && !defined(CLOCK_MONOTONIC_RAW)
++
++// Before macOS 10.12 there is no clock_gettime.  mach_absolute_time does not
++// count while the system is asleep, but it is monotonic.
++static steady_clock::time_point __libcpp_steady_clock_now() {
++  static mach_timebase_info_data_t __tb = [] {
++    mach_timebase_info_data_t __t;
++    (void)mach_timebase_info(&__t);
++    return __t;
++  }();
++  unsigned __int128 __ns = static_cast<unsigned __int128>(mach_absolute_time()) * __tb.numer / __tb.denom;
++  return steady_clock::time_point(nanoseconds(static_cast<nanoseconds::rep>(__ns)));
++}
++
++#  elif defined(__APPLE__)
+ 
+ // On Apple platforms, only CLOCK_UPTIME_RAW, CLOCK_MONOTONIC_RAW or
+ // mach_absolute_time are able to time functions in the nanosecond range.
+--- a/libcxx/src/filesystem/filesystem_clock.cpp	2026-12-20 14:23:53.664449308 +0900
++++ b/libcxx/src/filesystem/filesystem_clock.cpp	2026-12-20 14:23:53.683016048 +0900
+@@ -36,8 +36,9 @@
+ #  define _LIBCPP_HAS_TIMESPEC_GET
+ #endif
+ 
+-#if defined(__APPLE__) || defined(__gnu_hurd__) || defined(__AMDGPU__) || defined(__NVPTX__) ||                        \
+-    (defined(_POSIX_TIMERS) && _POSIX_TIMERS > 0)
++// macOS has clock_gettime from 10.12 (see chrono.cpp)
++#if (defined(__APPLE__) && defined(CLOCK_REALTIME)) || defined(__gnu_hurd__) || defined(__AMDGPU__) ||                \
++    defined(__NVPTX__) || (defined(_POSIX_TIMERS) && _POSIX_TIMERS > 0)
+ #  define _LIBCPP_HAS_CLOCK_GETTIME
+ #endif
+ 

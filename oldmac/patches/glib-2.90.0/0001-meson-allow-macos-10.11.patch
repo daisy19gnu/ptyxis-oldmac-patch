@@ -1,0 +1,26 @@
+OS X 10.11 向け: meson.build の macOS 最低版の確認を 10.13 から 10.11 に下げる
+
+理由: GLib 2.90.0 は MAC_OS_X_VERSION_MIN_REQUIRED < 101300 で #error にし、10.11 では
+`meson setup` で止まる (logs/2026-12-12/044-setup-glib-2.90.0.log, meson.build:1015)。
+この確認は「10.13 未満で何が壊れるか」を示さない。下げた先で 10.11 に無い API を使う箇所は、
+(1) ヘッダが宣言を外すものはコンパイルエラー、(2) 弱参照になるものは scripts/weakcheck.py で検出し、
+個別のパッチで扱う。
+
+--- a/meson.build	2026-09-09 22:40:59.000000000 +0900
++++ b/meson.build	2026-12-12 16:16:42.800369602 +0900
+@@ -1008,11 +1008,11 @@
+   add_languages('objc', native: false, required: true)
+   objcc = meson.get_compiler('objc')
+   if not objcc.compiles('''#include <AvailabilityMacros.h>
+-                           #if MAC_OS_X_VERSION_MIN_REQUIRED < 101300
+-                           #error message "GLib requires macOS 10.13 or later."
++                           #if MAC_OS_X_VERSION_MIN_REQUIRED < 101100
++                           #error message "GLib requires macOS 10.11 or later."
+                            #endif''',
+-                         name : 'macOS 10.13 or later')
+-    error('GLib requires macOS 10.13 or later.')
++                         name : 'macOS 10.11 or later')
++    error('GLib requires macOS 10.11 or later.')
+   endif
+ 
+   # Mac OS X Carbon support

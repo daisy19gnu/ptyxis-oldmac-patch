@@ -1,0 +1,112 @@
+Hand unbound Super keys in the terminal back to AppKit on macOS.
+
+macOS runs its own Super (Command) shortcuts, such as Super+Space for the
+next input source, when GTK passes a key it did not handle back to
+AppKit. VTE treats every key that reaches it as handled, so with the
+focus in the terminal those shortcuts never ran; in the search entry
+they did.
+
+Add a capture-phase key controller to the terminal. It is added before
+the template, and GTK runs the controllers of a widget newest first, so
+the terminal's shortcut controller runs before it; the window's
+shortcuts run earlier still. Any other key with GDK_META_MASK is handed
+to [NSApp sendEvent:], as GTK does for an unhandled key, and kept from
+the program in the terminal, as Terminal.app does. The NSEvent is
+[NSApp currentEvent] and is used only if it is this key press.
+
+--- src/ptyxis-terminal.c.orig
++++ src/ptyxis-terminal.c
+@@ -40,6 +40,11 @@
+ 
+ #include "terminal-regex.h"
+ 
++#ifdef __APPLE__
++# include <objc/message.h>
++# include <objc/runtime.h>
++#endif
++
+ #define SIZE_DISMISS_TIMEOUT_MSEC 1000
+ #define URL_MATCH_CURSOR_NAME "pointer"
+ 
+@@ -1216,6 +1221,55 @@
+                                               g_object_unref);
+ }
+ 
++#ifdef __APPLE__
++/* macOS has no separate Super modifier: the Super key arrives as Command,
++ * which GDK reports as GDK_META_MASK.  macOS runs its own Super shortcuts,
++ * such as Super+Space for the next input source, when GTK hands an
++ * unhandled key back to AppKit.  VTE treats every key that reaches it as
++ * handled, so in the terminal those shortcuts never ran.
++ *
++ * The shortcuts of the window and of this terminal have already run in
++ * the capture phase.  Pass every other Super key to AppKit, as GTK does for
++ * an unhandled key, and keep it from the program in the terminal, as a
++ * native terminal does.
++ */
++#define PTYXIS_NS_EVENT_TYPE_KEY_DOWN 10
++
++static gboolean
++ptyxis_terminal_super_key_pressed_cb (PtyxisTerminal        *self,
++                                      guint                  keyval,
++                                      guint                  keycode,
++                                      GdkModifierType        state,
++                                      GtkEventControllerKey *controller)
++{
++  id app;
++  id event;
++
++  g_assert (PTYXIS_IS_TERMINAL (self));
++
++  if ((state & GDK_META_MASK) == 0)
++    return GDK_EVENT_PROPAGATE;
++
++  app = ((id (*) (id, SEL)) objc_msgSend) ((id) objc_getClass ("NSApplication"),
++                                           sel_registerName ("sharedApplication"));
++  if (app == NULL)
++    return GDK_EVENT_PROPAGATE;
++
++  /* GDK sets the current event when it takes the event from AppKit.
++   * Hand it on only if it is this key press.
++   */
++  event = ((id (*) (id, SEL)) objc_msgSend) (app, sel_registerName ("currentEvent"));
++  if (event == NULL ||
++      ((unsigned long (*) (id, SEL)) objc_msgSend) (event, sel_registerName ("type")) != PTYXIS_NS_EVENT_TYPE_KEY_DOWN ||
++      ((unsigned short (*) (id, SEL)) objc_msgSend) (event, sel_registerName ("keyCode")) != keycode)
++    return GDK_EVENT_PROPAGATE;
++
++  ((void (*) (id, SEL, id)) objc_msgSend) (app, sel_registerName ("sendEvent:"), event);
++
++  return GDK_EVENT_STOP;
++}
++#endif
++
+ static void
+ ptyxis_terminal_dispose (GObject *object)
+ {
+@@ -1434,6 +1488,25 @@
+ 
+   g_set_object (&self->shortcuts, shortcuts);
+ 
++#ifdef __APPLE__
++  {
++    /* GTK runs the controllers of one widget newest first.  Added before
++     * the template, this runs after the template's shortcut controller;
++     * in the capture phase it runs before VTE's key controller, which
++     * uses the bubble phase.
++     */
++    GtkEventController *super_keys = gtk_event_controller_key_new ();
++
++    gtk_event_controller_set_propagation_phase (super_keys, GTK_PHASE_CAPTURE);
++    g_signal_connect_object (super_keys,
++                             "key-pressed",
++                             G_CALLBACK (ptyxis_terminal_super_key_pressed_cb),
++                             self,
++                             G_CONNECT_SWAPPED);
++    gtk_widget_add_controller (GTK_WIDGET (self), super_keys);
++  }
++#endif
++
+   gtk_widget_init_template (GTK_WIDGET (self));
+ 
+   g_signal_connect_object (shortcuts,

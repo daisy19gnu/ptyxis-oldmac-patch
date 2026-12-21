@@ -1,0 +1,174 @@
+Add macOS support for process information retrieval.
+
+macOS has no /proc. Use sysctl(3) KERN_PROCARGS2 for the command line,
+sysctl(3) KERN_PROC_PID for the effective UID, proc_pidpath() for the
+executable, and proc_pidinfo(PROC_PIDVNODEPATHINFO) for the working
+directory. This enables tab title tracking, sudo detection and opening
+new tabs in the current directory.
+
+--- agent/ptyxis-process-impl.c.orig
++++ agent/ptyxis-process-impl.c
+@@ -23,6 +23,10 @@
+ 
+ #include <errno.h>
+ #include <sys/stat.h>
++#ifdef __APPLE__
++# include <sys/sysctl.h>
++# include <libproc.h>
++#endif
+ #include <unistd.h>
+ 
+ #include <glib/gstdio.h>
+@@ -199,14 +203,117 @@
+           cmdline = g_steal_pointer (&sanitized);
+         }
+     }
++#elif defined(__APPLE__)
++  {
++    /* KERN_PROCARGS2 layout: int argc, executable path, NUL padding,
++     * then argc NUL-terminated arguments followed by the environment. */
++    int mib[3] = { CTL_KERN, KERN_PROCARGS2, (int)pid };
++    int argmax = 0;
++    size_t len = sizeof argmax;
++    int mib_argmax[2] = { CTL_KERN, KERN_ARGMAX };
++
++    if (sysctl (mib_argmax, 2, &argmax, &len, NULL, 0) == 0 && argmax > (int)sizeof (int))
++      {
++        g_autofree char *buf = g_malloc (argmax);
++        size_t buflen = argmax;
++
++        if (sysctl (mib, 3, buf, &buflen, NULL, 0) == 0 && buflen > sizeof (int))
++          {
++            const char *p = buf + sizeof (int);
++            const char *end = buf + buflen;
++            GString *str = g_string_new (NULL);
++            int argc;
++
++            memcpy (&argc, buf, sizeof argc);
++
++            /* Skip the executable path and the padding after it. */
++            while (p < end && *p != 0)
++              p++;
++            while (p < end && *p == 0)
++              p++;
++
++            for (int i = 0; i < argc && p < end; i++)
++              {
++                const char *arg = p;
++
++                while (p < end && *p != 0)
++                  p++;
++
++                if (i > 0)
++                  g_string_append_c (str, ' ');
++                g_string_append_len (str, arg, p - arg);
++
++                if (p < end)
++                  p++;
++              }
++
++            if (str->len > 1024)
++              g_string_truncate (str, 1024);
++
++            for (gsize i = 0; i < str->len; i++)
++              {
++                if (g_ascii_iscntrl (str->str[i]))
++                  str->str[i] = ' ';
++              }
++
++            cmdline = g_utf8_make_valid (str->str, str->len);
++            g_string_free (str, TRUE);
++          }
++      }
++  }
+ #endif
+ 
+   return g_steal_pointer (&cmdline);
+ }
+ 
++#ifdef __APPLE__
++static char *
++get_cwd_for_pid (GPid pid)
++{
++  struct proc_vnodepathinfo vpi;
++
++  if (pid > 0 &&
++      proc_pidinfo (pid, PROC_PIDVNODEPATHINFO, 0, &vpi, sizeof vpi) == (int)sizeof vpi &&
++      vpi.pvi_cdir.vip_path[0] == '/')
++    return g_strdup (vpi.pvi_cdir.vip_path);
++
++  return NULL;
++}
++#endif
++
+ static const char *
+ get_leader_kind (GPid pid)
+ {
++#ifdef __APPLE__
++  /* proc_pidinfo(PROC_PIDTBSDINFO) is refused for processes owned by
++   * another user (such as sudo), but sysctl(KERN_PROC_PID) is not. */
++  int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
++  struct kinfo_proc kp;
++  size_t kplen = sizeof kp;
++  char execpath[PROC_PIDPATHINFO_MAXSIZE];
++  const char *leader_kind = NULL;
++
++  if (pid <= 0)
++    return "unknown";
++
++  if (sysctl (mib, 4, &kp, &kplen, NULL, 0) == 0 &&
++      kplen == sizeof kp &&
++      kp.kp_eproc.e_ucred.cr_uid == 0)
++    return "superuser";
++
++  if (proc_pidpath (pid, execpath, sizeof execpath) > 0)
++    {
++      const char *end;
++
++      if ((end = strrchr (execpath, '/')))
++        leader_kind = g_hash_table_lookup (exec_to_kind, end+1);
++    }
++
++  if (leader_kind == NULL)
++    leader_kind = "unknown";
++
++  return leader_kind;
++#else
+   g_autofree char *path = g_strdup_printf ("/proc/%d/", pid);
+   g_autofree char *exe = g_strdup_printf ("/proc/%d/exe", pid);
+   g_autoptr(GFile) file = g_file_new_for_path (path);
+@@ -238,6 +345,7 @@
+     leader_kind = "unknown";
+ 
+   return leader_kind;
++#endif
+ }
+ 
+ static gboolean
+@@ -307,6 +415,18 @@
+ 
+   if (pid > 0)
+     {
++#ifdef __APPLE__
++      g_autofree char *cwd = get_cwd_for_pid (pid);
++
++      if (cwd != NULL)
++        {
++          ptyxis_ipc_process_complete_get_working_directory (process,
++                                                             g_steal_pointer (&invocation),
++                                                             NULL,
++                                                             cwd);
++          return TRUE;
++        }
++#else
+       /* TODO: This might need alternatives for non-Linux based kernels,
+        *       if that matters at all in places where it can be used.
+        */
+@@ -321,6 +441,7 @@
+                                                              cwd);
+           return TRUE;
+         }
++#endif
+     }
+ 
+   ptyxis_ipc_process_complete_get_working_directory (process,

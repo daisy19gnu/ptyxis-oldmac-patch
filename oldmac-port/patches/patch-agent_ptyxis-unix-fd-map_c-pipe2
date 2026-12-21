@@ -1,0 +1,29 @@
+Use the system pipe2() where it exists.
+
+The macOS 27 SDK declares pipe2(2) in sys/unistd.h. Upstream defines a
+static pipe2() whenever __APPLE__ is set, which conflicts with that
+declaration and stops the build. Check for pipe2 in meson (HAVE_PIPE2)
+and use the fallback only when it is missing.
+
+--- meson.build.orig
++++ meson.build
+@@ -99,6 +99,7 @@
+ 
+ check_functions = [
+   ['HAVE_GRANTPT', 'grantpt'],
++  ['HAVE_PIPE2', 'pipe2'],
+   ['HAVE_POSIX_OPENPT', 'posix_openpt'],
+   ['HAVE_PTSNAME', 'ptsname'],
+   ['HAVE_PTSNAME_R', 'ptsname_r'],
+--- agent/ptyxis-unix-fd-map.c.orig
++++ agent/ptyxis-unix-fd-map.c
+@@ -428,7 +428,8 @@
+   return TRUE;
+ }
+ 
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !defined(HAVE_PIPE2)
++/* macOS 27 and newer provide pipe2(2) in libSystem. */
+ static int
+ pipe2 (int      fd_pair[2],
+        unsigned flags)

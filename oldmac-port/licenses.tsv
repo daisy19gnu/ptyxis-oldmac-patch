@@ -1,0 +1,25 @@
+# meson.build に license の欄が無いパッケージのライセンス。各パッケージのライセンスのファイルを読んで書く。
+# <名前>	<ライセンス (SPDX)>	<根拠と確認日>
+adwaita-icon-theme	LGPL-3.0-only OR CC-BY-SA-3.0-US	COPYING: "either the GNU LGPL v3 or Creative Commons Attribution-Share Alike 3.0 United States License"。2026-12-22
+cairo	LGPL-2.1-only OR MPL-1.1	src/cairo.c: "GNU Lesser General Public License version 2.1 ... or, at your option, ... Mozilla Public License Version 1.1"。2026-12-22
+fribidi	LGPL-2.1-or-later	lib/fribidi.c: "version 2.1 of the License, or (at your option) any later version"。2026-12-22
+gettext	LGPL-2.1-or-later	アプリに入るのは libintl だけ。gettext-runtime/intl/dcigettext.c: "GNU Lesser General Public License ... either version 2.1 of the License, or"。2026-12-22
+glib	LGPL-2.1-or-later	glib/gmain.c: "SPDX-License-Identifier: LGPL-2.1-or-later"。2026-12-22
+gmp	LGPL-3.0-or-later OR GPL-2.0-or-later	mpz/add.c: "either: the GNU Lesser General Public License ... version 3 ... or ... the GNU General Public License ... version 2 ... or (at your option) any later version"。2026-12-22
+gnutls	LGPL-2.1-or-later	ライブラリ。lib/global.c: "GNU Lesser General Public License ... either version 2.1 of the License, or (at your option) any later version"。2026-12-22
+harfbuzz	Old MIT (COPYING)	COPYING: "HarfBuzz is licensed under the so-called \"Old MIT\" license"。2026-12-22
+libcroco	LGPL-2.1-only	src/cr-parser.c: "under the terms of version 2.1 of the GNU Lesser General Public License"。2026-12-22
+libepoxy	MIT	COPYING: "The libepoxy project code is covered by the MIT license"。2026-12-22
+libffi	MIT	LICENSE: "Permission is hereby granted, free of charge, to any person obtaining a copy ..."。2026-12-22
+libjpeg-turbo	IJG AND BSD-3-Clause AND Zlib	LICENSE.md: IJG License と Modified (3-clause) BSD License、SIMD の部分は zlib License。2026-12-22
+libpng	libpng-2.0	LICENSE: "PNG Reference Library License version 2"。2026-12-22
+librsvg	LGPL-2.0-or-later	rsvg-base.c: "GNU Library General Public License ... either version 2 of the License, or (at your option) any later version"。2026-12-22
+libtasn1	LGPL-2.1-or-later	lib/parser_aux.c: "version 2.1 of the License, or (at your option) any later version"。2026-12-22
+libtiff	libtiff	LICENSE.md: "LibTIFF license"。2026-12-22
+libxml2	MIT	Copyright: "Permission is hereby granted, free of charge, to any person obtaining a copy ..."。2026-12-22
+llvm-project	Apache-2.0 WITH LLVM-exception	アプリに入るのは libc++ と libc++abi (VTE に静的にリンク)。LICENSE.TXT: "Apache License v2.0 with LLVM Exceptions"。2026-12-22
+lz4	BSD-2-Clause	アプリに入るのはライブラリだけ。LICENSE: "all files in the lib directory use a BSD 2-Clause license"。2026-12-22
+ministream	LGPL-2.1-or-later	src/ministream.c: "version 2.1 of the License, or (at your option) any later version"。2026-12-22
+nettle	LGPL-3.0-or-later OR GPL-2.0-or-later	aes-decrypt-internal.c: "either: the GNU Lesser General Public License ... version 3 ... or ... the GNU General Public License ... version 2 ... or (at your option) any later version"。2026-12-22
+pcre2	BSD-3-Clause WITH PCRE2-exception	LICENCE.md: "SPDX-License-Identifier: BSD-3-Clause WITH PCRE2-exception"。2026-12-22
+ptyxis	GPL-3.0-or-later	src/main.c: "either version 3 of the License, or (at your option) any later version"。2026-12-22

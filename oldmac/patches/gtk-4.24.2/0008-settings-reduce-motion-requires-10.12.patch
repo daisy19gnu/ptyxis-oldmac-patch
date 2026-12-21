@@ -1,0 +1,37 @@
+gdk/macos: -[NSWorkspace accessibilityDisplayShouldReduceMotion] (10.12) を、在るときだけ呼ぶ
+
+理由: このメソッドは 10.12 から。10.11 では "instance method ... not found (return type defaults to 'id')
+[-Werror,-Wobjc-method-access]" で止まる (gdkmacosdisplay-settings.c:66、2026-12-12)。
+変更: 配備ターゲットが 10.12 未満のときは、respondsToSelector: で確かめてから objc_msgSend で呼ぶ
+(戻り値が BOOL なので performSelector: は使わない)。無い OS では reduced_motion = FALSE (動きを減らさない)。
+10.11 用にビルドしたものを 10.12 以降で動かした場合は、OS の設定がそのまま反映される。
+
+--- a/gdk/macos/gdkmacosdisplay-settings.c
++++ b/gdk/macos/gdkmacosdisplay-settings.c
+@@ -22,6 +22,8 @@
+ 
+ #include "config.h"
+ 
++#include <objc/message.h>
++
+ #include <AppKit/AppKit.h>
+ 
+ #include "gdkdisplayprivate.h"
+@@ -63,7 +65,17 @@
+ 
+   settings->shell_shows_desktop = TRUE;
+   settings->shell_shows_menubar = TRUE;
++#if __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ >= 101200
+   settings->reduced_motion = [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion] == YES;
++#else
++  /* accessibilityDisplayShouldReduceMotion は 10.12 から。在れば呼び、無い OS では「減らさない」とする */
++  {
++    NSWorkspace *ws = [NSWorkspace sharedWorkspace];
++    SEL sel = @selector(accessibilityDisplayShouldReduceMotion);
++    settings->reduced_motion = [ws respondsToSelector:sel] &&
++                               ((BOOL (*) (id, SEL)) objc_msgSend) (ws, sel) == YES;
++  }
++#endif
+   settings->xft_dpi = 72 * 1024;
+ 
+   ival = [defaults integerForKey:@"NSTextInsertionPointBlinkPeriod"];

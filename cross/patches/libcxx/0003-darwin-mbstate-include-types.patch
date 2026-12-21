@@ -1,0 +1,15 @@
+libc++: OS X 10.11 の sys/_types/_mbstate_t.h は単独で読めない
+
+10.11 の sys/_types/_mbstate_t.h は __darwin_mbstate_t を定義する sys/_types.h を読まないので、
+"error: unknown type name '__darwin_mbstate_t'" でコンパイルできない。先に sys/_types.h を読む。
+
+--- a/libcxx/include/__mbstate_t.h	2026-12-20 14:24:35.301641116 +0900
++++ b/libcxx/include/__mbstate_t.h	2026-12-20 14:24:35.313873767 +0900
+@@ -44,6 +44,7 @@
+ #elif __has_include(<bits/types/mbstate_t.h>)
+ #  include <bits/types/mbstate_t.h> // works on most Unixes
+ #elif __has_include(<sys/_types/_mbstate_t.h>)
++#  include <sys/_types.h>           // __darwin_mbstate_t; _mbstate_t.h does not include it before macOS 10.12
+ #  include <sys/_types/_mbstate_t.h> // works on Darwin
+ #elif __has_include(<bits/mbstate_t.h>)
+ #  include <bits/mbstate_t.h> // works for Android

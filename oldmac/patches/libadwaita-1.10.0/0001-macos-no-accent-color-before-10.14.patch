@@ -1,0 +1,36 @@
+macos: OS X 10.11 にはシステムのアクセントカラーが無い
+
++[NSColor controlAccentColor] は 10.14 から。clang 8 (SDK 10.12) では
+"error: property 'controlAccentColor' not found on object of type 'NSColor'" でコンパイルできない。
+無い OS ではアクセントカラーの追従を切り、既定の青を使う。
+
+--- a/src/adw-settings-impl-macos.c	2026-12-20 14:15:38.994762493 +0900
++++ b/src/adw-settings-impl-macos.c	2026-12-20 14:15:39.034963822 +0900
+@@ -42,8 +42,14 @@
+ get_accent_color (void)
+ {
+   GdkRGBA rgba;
+-  NSColor *accentColor = [NSColor.controlAccentColor colorUsingColorSpace:[
+-                          NSColorSpace sRGBColorSpace]];
++  NSColor *accentColor;
++
++  /* +[NSColor controlAccentColor] is new in 10.14 */
++  if (![NSColor respondsToSelector:@selector(controlAccentColor)])
++    return ADW_ACCENT_COLOR_BLUE;
++
++  accentColor = [[NSColor performSelector:@selector(controlAccentColor)]
++                  colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+ 
+   CGFloat red, green, blue, alpha;
+   [accentColor getRed:&red green:&green blue:&blue alpha:&alpha];
+@@ -112,6 +118,10 @@
+ 
+   observer = [[SettingsChangedObserver alloc] initWithSettings:(AdwSettingsImpl *)self];
+ 
++  /* Before 10.14 there is no system accent color */
++  if (![NSColor respondsToSelector:@selector(controlAccentColor)])
++    enable_accent_colors = FALSE;
++
+   if (enable_accent_colors) {
+     [[NSDistributedNotificationCenter defaultCenter]
+       addObserver:observer

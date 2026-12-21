@@ -1,0 +1,27 @@
+# 名前-版	URL	SHA-256	照合の根拠
+ninja-1.13.2	https://github.com/ninja-build/ninja/archive/refs/tags/v1.13.2.tar.gz	974d6b2f4eeefa25625d34da3cb36bdcebe7fbce40f4c16ac0835fd1c0cbae17	公式の値なし。2026-12-12 初回取得値
+pkgconf-3.0.11	https://distfiles.ariadne.space/pkgconf/pkgconf-3.0.11.tar.xz	d0cd841bc8e55b9da888106c00dc256d05b7d1d8e5a46f4be4eb4c5125bd2dc4	公式の値なし。2026-12-12 初回取得値
+pcre2-10.46	https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.46/pcre2-10.46.tar.bz2	15fbc5aba6beee0b17aecb04602ae39432393aba1ebd8e39b7cabf7db883299f	GLib 2.90.0 の subprojects/pcre2.wrap
+libffi-3.5.2	https://github.com/libffi/libffi/releases/download/v3.5.2/libffi-3.5.2.tar.gz	f3a3082a23b37c293a4fcd1053147b371f2ff91fa7ea1b2a52e335676bac82dc	GLib 2.90.0 の subprojects/libffi.wrap
+proxy-libintl-0.5	https://github.com/frida/proxy-libintl/archive/refs/tags/0.5.tar.gz	f7a1cbd7579baaf575c66f9d99fb6295e9b0684a28b095967cfda17857595303	GLib 2.90.0 の subprojects/proxy-libintl.wrap
+glib-2.90.0	https://download.gnome.org/sources/glib/2.90/glib-2.90.0.tar.xz	17d15cac2af80a33271127408e0abc2748eb297c595c2a26409e81e14e7d1b8f	download.gnome.org の sha256sum
+libpng-1.6.49	https://github.com/pnggroup/libpng/archive/v1.6.49.tar.gz	e425762fdfb9bb30a5d2da29c0067570e96b5d41d79c659cf0dad861e9df738e	GTK 4.24.2 の subprojects/libpng.wrap
+libpng-1.6.49.overlay	https://wrapdb.mesonbuild.com/v2/libpng_1.6.49-1/get_patch	3df1cc9dbf3d8d16b72310b5ffba70016e531a7a2920eaf4e52773eadd5292f7	GTK 4.24.2 の subprojects/libpng.wrap (patch_hash)
+libjpeg-turbo-3.1.1	https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.1/libjpeg-turbo-3.1.1.tar.gz	aadc97ea91f6ef078b0ae3a62bba69e008d9a7db19b34e4ac973b19b71b4217c	GTK 4.24.2 の subprojects/libjpeg-turbo.wrap
+libjpeg-turbo-3.1.1.overlay	https://wrapdb.mesonbuild.com/v2/libjpeg-turbo_3.1.1-1/get_patch	6d9c43f0a3700f2a74fab74d26a5e7aaadca0117770a00631077bfc28ab46abd	GTK 4.24.2 の subprojects/libjpeg-turbo.wrap (patch_hash)
+libtiff-4.7.0	https://download.osgeo.org/libtiff/tiff-4.7.0.tar.xz	273a0a73b1f0bed640afee4a5df0337357ced5b53d3d5d1c405b936501f71017	GTK 4.24.2 の subprojects/libtiff.wrap
+libtiff-4.7.0.overlay	https://wrapdb.mesonbuild.com/v2/libtiff_4.7.0-1/get_patch	1c0f574783528f109887f8b4387c35089dc9e01ec1ca34eef75872757ab0caec	GTK 4.24.2 の subprojects/libtiff.wrap (patch_hash)
+pixman-0.43.4	https://www.cairographics.org/releases/pixman-0.43.4.tar.gz	a0624db90180c7ddb79fc7a9151093dc37c646d8c38d3f232f767cf64b85a226	Cairo 1.18.2 の subprojects/pixman.wrap
+cairo-1.18.2	https://cairographics.org/releases/cairo-1.18.2.tar.xz	a62b9bb42425e844cc3d6ddde043ff39dbabedd1542eba57a2eb79f85889d45a	cairographics.org の sha256sum
+fribidi-1.0.16	https://github.com/fribidi/fribidi/releases/download/v1.0.16/fribidi-1.0.16.tar.xz	1b1cde5b235d40479e91be2f0e88a309e3214c8ab470ec8a2744d82a5a9ea05c	公式の値なし。2026-12-12 初回取得値
+harfbuzz-14.4.0	https://github.com/harfbuzz/harfbuzz/releases/download/14.4.0/harfbuzz-14.4.0.tar.xz	2357ed966c6ced7bfa720b0640c0231065af01158fbea215093ffa15aed44371	GitHub リリースの digest
+pango-1.58.3	https://download.gnome.org/sources/pango/1.58/pango-1.58.3.tar.xz	bab2411e28bfa926997be9846761ca67f6eb333f57d3bd6ef27fc576f9a38aac	download.gnome.org の sha256sum (1.90.0 は Pango 2 の不安定版のため除外)
+gdk-pixbuf-2.43.3	https://download.gnome.org/sources/gdk-pixbuf/2.43/gdk-pixbuf-2.43.3.tar.xz	ed4c5d16346a5b4e95326731de9700fad70d03bbd2f9324732e6c94f42d869d7	download.gnome.org の sha256sum
+graphene-f89522c	https://github.com/ebassi/graphene/archive/f89522ca60a76512b8b85c7b8e4d16b94849f22f.tar.gz	523855c95efb8a7a10a03fe8b9ad35a8d30b1391cb298d91c7a34f75c1912be4	GTK 4.24.2 の wrap が固定するコミット。公式の値なし。2026-12-12 初回取得値
+libepoxy-2df68f8	https://github.com/anholt/libepoxy/archive/2df68f811fc1a5f0a6d372ecdb887333ad3f540f.tar.gz	ae36054310d35e658a378cbb41957848a4d045e9fde02193101c2b840a6e6a44	GTK 4.24.2 の wrap が固定するコミット。公式の値なし。2026-12-12 初回取得値
+gtk-4.24.2	https://download.gnome.org/sources/gtk/4.24/gtk-4.24.2.tar.xz	05561abc25d1b1400136bf79ab68830cb4b053d1922ae97e551b3f19755bf3cb	download.gnome.org の sha256sum
+meson-1.12.1	https://github.com/mesonbuild/meson/releases/download/1.12.1/meson-1.12.1.tar.gz	ab0a6ca09f8ef70c564c8241fb5a23957886a0b53fb58412b5e07eaf07dba743	公式の値なし。2026-12-12 初回取得値 (GPG 署名は未検証)
+Python-3.15.3	https://www.python.org/ftp/python/3.15.3/Python-3.15.3.tar.xz	56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8	python.org API の sha256_sum
+libxml2-2.15.4	https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz	98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821	download.gnome.org の sha256sum
+libcroco-0.6.13	https://download.gnome.org/sources/libcroco/0.6/libcroco-0.6.13.tar.xz	767ec234ae7aa684695b3a735548224888132e063f92db585759b422570621d4	download.gnome.org の sha256sum
+librsvg-2.40.21	https://download.gnome.org/sources/librsvg/2.40/librsvg-2.40.21.tar.xz	f7628905f1cada84e87e2b14883ed57d8094dca3281d5bcb24ece4279e9a92ba	download.gnome.org の sha256sum

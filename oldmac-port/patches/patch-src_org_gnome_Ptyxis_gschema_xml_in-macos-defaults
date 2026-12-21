@@ -1,0 +1,249 @@
+Use macOS shortcut defaults and a 16 pt terminal font.
+
+On macOS the Super (Command) key is GTK's <Meta>. The upstream defaults
+follow Linux (<ctrl><shift>w and so on) and bind no Super key, so
+Super+W and the like went to the terminal as input. Bind the actions to
+the keys Terminal.app and Safari use, and make the default font
+Monospace 16.
+
+--- src/org.gnome.Ptyxis.gschema.xml.in.orig
++++ src/org.gnome.Ptyxis.gschema.xml.in
+@@ -139,7 +139,7 @@
+     </key>
+ 
+     <key name="font-name" type="s">
+-      <default>'Monospace 10'</default>
++      <default>'Monospace 16'</default>
+       <summary>Font Name</summary>
+       <description>The font description to use if use-system-font is set to False</description>
+     </key>
+@@ -402,92 +402,92 @@
+   <schema id="@APP_SCHEMA_SHORTCUTS_ID@" path="@APP_SCHEMA_SHORTCUTS_PATH@">
+ 
+     <key name="copy-clipboard" type="s">
+-      <default>'&lt;ctrl&gt;&lt;shift&gt;c'</default>
++      <default>'&lt;Meta&gt;c'</default>
+       <summary>Copy to Clipboard</summary>
+       <description>The shortcut to copy to clipboard</description>
+     </key>
+ 
+     <key name="paste-clipboard" type="s">
+-      <default>'&lt;ctrl&gt;&lt;shift&gt;v'</default>
++      <default>'&lt;Meta&gt;v'</default>
+       <summary>Paste from Clipboard</summary>
+       <description>The shortcut to paste from the clipboard</description>
+     </key>
+ 
+     <key name="new-tab" type="s">
+-      <default>'&lt;ctrl&gt;&lt;shift&gt;t'</default>
++      <default>'&lt;Meta&gt;t'</default>
+       <summary>New Tab</summary>
+       <description>The shortcut to create a new tab in the current window</description>
+     </key>
+ 
+     <key name="new-window" type="s">
+-      <default>'&lt;ctrl&gt;&lt;shift&gt;n'</default>
++      <default>'&lt;Meta&gt;n'</default>
+       <summary>New Window</summary>
+       <description>The shortcut to create a new tab in a new window</description>
+     </key>
+ 
+     <key name="tab-overview" type="s">
+-      <default>'&lt;ctrl&gt;&lt;shift&gt;o'</default>
++      <default>'&lt;Meta&gt;&lt;Shift&gt;backslash'</default>
+       <summary>Tab Overview</summary>
+       <description>The shortcut to show the tab overview</description>
+     </key>
+ 
+     <key name="preferences" type="s">
+-      <default>'&lt;ctrl&gt;comma'</default>
++      <default>'&lt;Meta&gt;comma'</default>
+       <summary>Preferences</summary>
+       <description>The shortcut to show application preferences</description>
+     </key>
+ 
+     <key name="show-keyboard-shortcuts" type="s">
+-      <default>'&lt;ctrl&gt;question'</default>
++      <default>'&lt;Meta&gt;question'</default>
+       <summary>Keyboard Shortcuts</summary>
+       <description>The shortcut to show the keyboard shortcuts configuration</description>
+     </key>
+ 
+     <key name="zoom-out" type="s">
+-      <default>'&lt;ctrl&gt;minus'</default>
++      <default>'&lt;Meta&gt;minus'</default>
+       <summary>Zoom Out</summary>
+       <description>The shortcut to zoom out</description>
+     </key>
+ 
+     <key name="zoom-one" type="s">
+-      <default>'&lt;ctrl&gt;0'</default>
++      <default>'&lt;Meta&gt;0'</default>
+       <summary>Reset Zoom</summary>
+       <description>The shortcut to reset zoom</description>
+     </key>
+ 
+     <key name="zoom-in" type="s">
+-      <default>'&lt;ctrl&gt;plus'</default>
++      <default>'&lt;Meta&gt;equal'</default>
+       <summary>Zoom In</summary>
+       <description>The shortcut to zoom in</description>
+     </key>
+ 
+     <key name="toggle-fullscreen" type="s">
+-      <default>'F11'</default>
++      <default>'&lt;Meta&gt;&lt;Control&gt;f'</default>
+       <summary>Toggle Fullscreen</summary>
+       <description>The shortcut to toggle fullscreen</description>
+     </key>
+ 
+     <key name="reset" type="s">
+-      <default>''</default>
++      <default>'&lt;Meta&gt;&lt;Alt&gt;r'</default>
+       <summary>Reset Terminal</summary>
+       <description>Reset the terminal state for misbehaving clients</description>
+     </key>
+ 
+     <key name="reset-and-clear" type="s">
+-      <default>''</default>
++      <default>'&lt;Meta&gt;k'</default>
+       <summary>Reset Terminal and Clear History</summary>
+       <description>Reset the terminal state and clear history for misbehaving clients</description>
+     </key>
+ 
+     <key name="search" type="s">
+-      <default>'&lt;ctrl&gt;&lt;shift&gt;f'</default>
++      <default>'&lt;Meta&gt;f'</default>
+       <!-- Translators: Refers to searching the terminal scrollback -->
+       <summary>Search History</summary>
+       <description>Shortcut to begin searching the terminal history</description>
+     </key>
+ 
+     <key name="select-all" type="s">
+-      <default>'&lt;ctrl&gt;&lt;shift&gt;a'</default>
++      <default>'&lt;Meta&gt;a'</default>
+       <summary>Select All</summary>
+       <description>Shortcut to select all the entire terminal scrollback</description>
+     </key>
+@@ -517,7 +517,7 @@
+     </key>
+ 
+     <key name="move-previous-tab" type="s">
+-      <default>'&lt;ctrl&gt;Page_Up'</default>
++      <default>'&lt;Meta&gt;&lt;Shift&gt;braceleft'</default>
+       <!-- Translators: in this context, "Move" means to switch tabs -->
+       <summary>Move to Previous Tab</summary>
+       <!-- Translators: in this context, "Move" means to switch tabs -->
+@@ -525,7 +525,7 @@
+     </key>
+ 
+     <key name="move-next-tab" type="s">
+-      <default>'&lt;ctrl&gt;Page_Down'</default>
++      <default>'&lt;Meta&gt;&lt;Shift&gt;braceright'</default>
+       <!-- Translators: in this context, "Move" means to switch tabs -->
+       <summary>Move to Next Tab</summary>
+       <!-- Translators: in this context, "Move" means to switch tabs -->
+@@ -551,19 +551,19 @@
+     </key>
+ 
+     <key name="close-tab" type="s">
+-      <default>'&lt;ctrl&gt;&lt;shift&gt;w'</default>
++      <default>'&lt;Meta&gt;w'</default>
+       <summary>Close Tab</summary>
+       <description>Shortcut to close the current tab</description>
+     </key>
+ 
+     <key name="close-other-tabs" type="s">
+-      <default>''</default>
++      <default>'&lt;Meta&gt;&lt;Alt&gt;w'</default>
+       <summary>Close Other Tabs</summary>
+       <description>Shortcut to close all tabs in the window but the current one</description>
+     </key>
+ 
+     <key name="close-window" type="s">
+-      <default>'&lt;ctrl&gt;&lt;shift&gt;q'</default>
++      <default>'&lt;Meta&gt;&lt;Shift&gt;w'</default>
+       <summary>Close Window</summary>
+       <description>Shortcut to close the current window</description>
+     </key>
+@@ -575,61 +575,61 @@
+     </key>
+ 
+     <key name="focus-tab-1" type="s">
+-      <default>'&lt;alt&gt;1'</default>
++      <default>'&lt;Meta&gt;1'</default>
+       <summary>Focus Tab 1</summary>
+       <description>Shortcut to focus tab 1</description>
+     </key>
+ 
+     <key name="focus-tab-2" type="s">
+-      <default>'&lt;alt&gt;2'</default>
++      <default>'&lt;Meta&gt;2'</default>
+       <summary>Focus Tab 2</summary>
+       <description>Shortcut to focus tab 2</description>
+     </key>
+ 
+     <key name="focus-tab-3" type="s">
+-      <default>'&lt;alt&gt;3'</default>
++      <default>'&lt;Meta&gt;3'</default>
+       <summary>Focus Tab 3</summary>
+       <description>Shortcut to focus tab 3</description>
+     </key>
+ 
+     <key name="focus-tab-4" type="s">
+-      <default>'&lt;alt&gt;4'</default>
++      <default>'&lt;Meta&gt;4'</default>
+       <summary>Focus Tab 4</summary>
+       <description>Shortcut to focus tab 4</description>
+     </key>
+ 
+     <key name="focus-tab-5" type="s">
+-      <default>'&lt;alt&gt;5'</default>
++      <default>'&lt;Meta&gt;5'</default>
+       <summary>Focus Tab 5</summary>
+       <description>Shortcut to focus tab 5</description>
+     </key>
+ 
+     <key name="focus-tab-6" type="s">
+-      <default>'&lt;alt&gt;6'</default>
++      <default>'&lt;Meta&gt;6'</default>
+       <summary>Focus Tab 6</summary>
+       <description>Shortcut to focus tab 6</description>
+     </key>
+ 
+     <key name="focus-tab-7" type="s">
+-      <default>'&lt;alt&gt;7'</default>
++      <default>'&lt;Meta&gt;7'</default>
+       <summary>Focus Tab 7</summary>
+       <description>Shortcut to focus tab 7</description>
+     </key>
+ 
+     <key name="focus-tab-8" type="s">
+-      <default>'&lt;alt&gt;8'</default>
++      <default>'&lt;Meta&gt;8'</default>
+       <summary>Focus Tab 8</summary>
+       <description>Shortcut to focus tab 8</description>
+     </key>
+ 
+     <key name="focus-tab-9" type="s">
+-      <default>'&lt;alt&gt;9'</default>
++      <default>'&lt;Meta&gt;9'</default>
+       <summary>Focus Tab 9</summary>
+       <description>Shortcut to focus tab 9</description>
+     </key>
+ 
+     <key name="focus-tab-10" type="s">
+-      <default>'&lt;alt&gt;0'</default>
++      <default>''</default>
+       <summary>Focus Tab 10</summary>
+       <description>Shortcut to focus tab 10</description>
+     </key>
+@@ -641,7 +641,7 @@
+     </key>
+ 
+     <key name="undo-close-tab" type="s">
+-      <default>'&lt;ctrl&gt;&lt;shift&gt;&lt;alt&gt;t'</default>
++      <default>'&lt;Meta&gt;&lt;Shift&gt;t'</default>
+       <summary>Undo Close Tab</summary>
+       <description>Undo closing of last tab</description>
+     </key>

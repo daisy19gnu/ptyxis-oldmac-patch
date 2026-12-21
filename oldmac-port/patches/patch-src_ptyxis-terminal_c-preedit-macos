@@ -1,0 +1,38 @@
+Emit preedit-start and preedit-end on macOS.
+
+GTK's macOS input method emits preedit-changed but never preedit-start
+or preedit-end. VTE hides its block cursor only between those two
+signals, so the block cursor was drawn over the first character of the
+text being composed. The input methods used on Linux (ibus, fcitx5)
+emit both.
+
+src/ptyxis-macos-preedit.c adds emission hooks that emit them from the
+macOS input method context when its preedit text becomes non-empty and
+when it becomes empty again; GtkIMMulticontext, which VTE uses, passes
+them on. The terminal installs the hooks from its class_init.
+patch-src_meson_build-macos-objc adds the file to the build on macOS.
+
+--- src/ptyxis-terminal.c.orig
++++ src/ptyxis-terminal.c
+@@ -32,6 +32,9 @@
+ 
+ #include "ptyxis-application.h"
+ #include "ptyxis-custom-link.h"
++#ifdef __APPLE__
++# include "ptyxis-macos-preedit.h"
++#endif
+ #include "ptyxis-shortcuts.h"
+ #include "ptyxis-tab.h"
+ #include "ptyxis-terminal.h"
+@@ -1360,6 +1363,11 @@
+   widget_class->size_allocate = ptyxis_terminal_size_allocate;
+   widget_class->snapshot = ptyxis_terminal_snapshot;
+ 
++#ifdef __APPLE__
++  /* Hide the block cursor while text is being composed, as on Linux. */
++  ptyxis_macos_preedit_install ();
++#endif
++
+   terminal_class->selection_changed = ptyxis_terminal_selection_changed;
+   terminal_class->setup_context_menu = ptyxis_terminal_setup_context_menu;
+   terminal_class->char_size_changed = ptyxis_terminal_char_size_changed;

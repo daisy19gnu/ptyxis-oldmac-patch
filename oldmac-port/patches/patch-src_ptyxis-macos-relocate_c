@@ -1,0 +1,102 @@
+Add src/ptyxis-macos-relocate.c and its header (macOS only).
+
+ptyxis_macos_relocate() returns a path relative to the prefix the
+running program is in (PREFIX/bin/ptyxis), so that Ptyxis.app finds its
+agent and translations in any folder; see
+patch-src_ptyxis-client_c-macos-relocate and
+patch-src_main_c-macos-relocate.
+
+--- src/ptyxis-macos-relocate.c.orig
++++ src/ptyxis-macos-relocate.c
+@@ -0,0 +1,60 @@
++/*
++ * ptyxis-macos-relocate.c
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++/* The paths of the agent (LIBEXECDIR) and of the translations (LOCALEDIR)
++ * are fixed when Ptyxis is built.  Ptyxis.app from the .dmg can be put in
++ * any folder, so on macOS look for them relative to the program first:
++ * the program is PREFIX/bin/ptyxis, so PREFIX is two levels up.  A build
++ * installed into its prefix finds the same files either way.
++ */
++
++#include <limits.h>
++#include <stdint.h>
++#include <stdlib.h>
++
++#include <mach-o/dyld.h>
++
++#include "ptyxis-macos-relocate.h"
++
++/* Returns PREFIX/relative_to_prefix for the prefix the running program is
++ * in, or NULL if that path does not exist. */
++char *
++ptyxis_macos_relocate (const char *relative_to_prefix)
++{
++  char exe[PATH_MAX];
++  char real[PATH_MAX];
++  uint32_t size = sizeof exe;
++  g_autofree char *bindir = NULL;
++  g_autofree char *prefix = NULL;
++  g_autofree char *path = NULL;
++
++  g_return_val_if_fail (relative_to_prefix != NULL, NULL);
++
++  if (_NSGetExecutablePath (exe, &size) != 0 || realpath (exe, real) == NULL)
++    return NULL;
++
++  bindir = g_path_get_dirname (real);
++  prefix = g_path_get_dirname (bindir);
++  path = g_build_filename (prefix, relative_to_prefix, NULL);
++
++  if (!g_file_test (path, G_FILE_TEST_EXISTS))
++    return NULL;
++
++  return g_steal_pointer (&path);
++}
+--- src/ptyxis-macos-relocate.h.orig
++++ src/ptyxis-macos-relocate.h
+@@ -0,0 +1,28 @@
++/*
++ * ptyxis-macos-relocate.h
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++#pragma once
++
++#include <glib.h>
++
++G_BEGIN_DECLS
++
++char *ptyxis_macos_relocate (const char *relative_to_prefix);
++
++G_END_DECLS

@@ -1,0 +1,23 @@
+Avoid passing NULL to g_path_is_absolute() in ptyxis_path_expand().
+
+When wordexp(3) fails or yields no words, ret stays NULL. Upstream then
+calls g_path_is_absolute(NULL), which logs a critical and makes the
+function return the home directory instead of the path. Fall back to a
+copy of the original path. The copy is taken before replace_home is
+freed, because path may point into replace_home after ~ or $HOME
+expansion.
+
+--- src/ptyxis-util.c.orig
++++ src/ptyxis-util.c
+@@ -210,6 +210,11 @@
+     ret = g_strdup (state.we_wordv [0]);
+   wordfree (&state);
+ 
++  /* wordexp() failed or produced no words. Fall back to the path itself,
++   * before replace_home (which path may point into) is freed below. */
++  if (ret == NULL)
++    ret = g_strdup (path);
++
+   if (!g_path_is_absolute (ret))
+     {
+       g_autofree char *freeme = ret;

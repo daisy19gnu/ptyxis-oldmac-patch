@@ -1,0 +1,27 @@
+meson: macOS の下限を 10.15 から 10.11 に下げる
+
+理由: GTK 4.24.2 の meson.build:134-146 は配備ターゲット (__MAC_OS_X_VERSION_MIN_REQUIRED) が 101500 未満だと
+"macOS SDK 10.15 or newer is required to build GTK" で止まる (records/2026-12-12-gtk4-unmodified.md、第 1 段階の停止箇所)。
+OS X 10.11 で動かすことがこのプロジェクトの目的なので、検査の下限を 101100 に下げる。
+10.11 に無い API は、これ以降のコンパイルエラー・弱参照の検査で 1 件ずつ見つけてパッチを当てる。
+この変更だけでは 10.11 で動くことを保証しない。
+
+--- a/meson.build
++++ b/meson.build
+@@ -136,13 +136,13 @@
+ 
+   if not cc.compiles('''
+     #include <Availability.h>
+-    #if __MAC_OS_X_VERSION_MIN_REQUIRED < 101500L
++    #if __MAC_OS_X_VERSION_MIN_REQUIRED < 101100L
+     # error message "Minimal macOS SDK version not met"
+     #endif
+     ''',
+-    name: 'macOS SDK version >= 10.15',
++    name: 'macOS SDK version >= 10.11',
+   )
+-    error('macOS SDK 10.15 or newer is required to build GTK')
++    error('macOS 10.11 or newer is required to build GTK (oldmac-build patch)')
+   endif
+ 
+   os_darwin = true

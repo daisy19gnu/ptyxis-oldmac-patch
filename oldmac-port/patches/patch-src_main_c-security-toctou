@@ -1,0 +1,20 @@
+Replace g_file_set_contents() with g_file_set_contents_full() using
+G_FILE_SET_CONTENTS_CONSISTENT when importing a palette.
+
+The consistent mode writes to a temporary file and renames it over the
+destination, so a symlink placed at the destination between the
+existence check and the write is replaced rather than followed.
+
+--- src/main.c.orig
++++ src/main.c
+@@ -156,7 +156,9 @@
+           exit (EXIT_FAILURE);
+         }
+ 
+-      if (!g_file_set_contents (dest, contents, len, &error))
++      if (!g_file_set_contents_full (dest, contents, len,
++                                     G_FILE_SET_CONTENTS_CONSISTENT,
++                                     0640, &error))
+         {
+           g_printerr ("%s: %s\n", _("Error"), error->message);
+           exit (EXIT_FAILURE);

@@ -1,0 +1,20 @@
+Remove unnecessary G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_ALLOW_ANONYMOUS
+from the agent D-Bus connection.
+
+The connection uses a private socketpair between parent and child processes,
+so anonymous authentication is unnecessary. The standard EXTERNAL auth
+mechanism (peer credentials via LOCAL_PEERCRED on macOS) provides proper
+peer verification.
+
+--- src/ptyxis-client.c.orig
++++ src/ptyxis-client.c
+@@ -413,8 +413,7 @@
+   cancellable = g_cancellable_new ();
+   timeout_on_thread (cancellable);
+   if (!(bus = g_dbus_connection_new_sync (G_IO_STREAM (stream), guid,
+-                                          (G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_ALLOW_ANONYMOUS |
+-                                           G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_SERVER),
++                                          G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_SERVER,
+                                           NULL, cancellable, error)))
+     return NULL;
+ 

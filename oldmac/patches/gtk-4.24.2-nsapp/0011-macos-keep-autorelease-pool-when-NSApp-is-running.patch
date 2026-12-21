@@ -1,0 +1,31 @@
+BlinkGTK-macOS: gdk/macos で、アプリが [NSApp run] を回すときは GDK の static の自動解放プールを作り直さない (G2、2026-12-16)
+
+理由と根拠: docs/design-gtk-macos-embed-patch-20261216.md 1 節・5 節・7 節。
+「CFRunLoop の深さ 0・GLib の深さ 0・poll_func の外」で GLib の prepare が呼ばれると、GDK は static の自動解放プールを
+捨てて作り直す (gdkmacoseventsource.c:690-696)。外側が [NSApp run] で、AppKit の処理の中から GLib が回ると、
+AppKit のプールの上に GDK のプールが残り、[NSApplication run] のプールの pop で abort する (busted_die)。
+直し方: [NSApp isRunning] のときは作り直さない (プールは AppKit が積み下ろす)。GTK は [NSApp run] を呼ばないので、GTK だけのアプリは変わらない。
+まだ確かめていないこと: このときメモリが伸びないか。
+
+diff -ru a/gdk/macos/gdkmacoseventsource.c g2/gdk/macos/gdkmacoseventsource.c
+--- a/gdk/macos/gdkmacoseventsource.c	2026-11-23 02:37:38.000000000 +0900
++++ g2/gdk/macos/gdkmacoseventsource.c	2026-12-16 17:24:09.684502927 +0900
+@@ -687,7 +687,17 @@
+    * to deallocated memory because autorelease_pool is static and releasing a
+    * pool will cause all pools allocated inside of it to be released as well.
+    */
+-  if (current_loop_level == 0 && g_main_depth() == 0 && getting_events == 0)
++  /* When the application runs the AppKit event loop itself ([NSApp run],
++   * e.g. when GTK is embedded in a host that owns the main loop), AppKit
++   * pushes and pops its own autorelease pools around each event. Replacing
++   * our static pool from inside one of those would leave a pool on top of
++   * AppKit's and make its pop fail (objc_autoreleasePoolPop busted_die),
++   * so leave the pools to AppKit in that case. GTK itself never calls
++   * [NSApp run], so this does not change anything for plain GTK
++   * applications.
++   */
++  if (current_loop_level == 0 && g_main_depth() == 0 && getting_events == 0 &&
++      ![NSApp isRunning])
+     {
+       if (autorelease_pool)
+         [autorelease_pool drain];

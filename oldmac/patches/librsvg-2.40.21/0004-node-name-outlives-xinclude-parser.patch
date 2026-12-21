@@ -1,0 +1,41 @@
+librsvg: 要素の名前を解析器の文字列のまま持たない (解放後の使用の修正。CVE なし)
+
+理由: rsvg_standard_element_start は、ノードの名前 (RsvgNode.name) に libxml2 の解析器の文字列をそのまま入れる
+(元のコメント "libxml will keep this while parsing")。xi:include (parse="xml") で取り込む文書は別の解析器で
+解析し、取り込みが終わると解放する (rsvg_start_xinclude)。取り込んだ文書が途中で切れていて要素が閉じないと、
+その要素が現在のノードとして残り、親の文書の次の終了タグで rsvg_end_element が解放済みの名前を strcmp で読む。
+見つけた経緯 (2026-12-13、10.11 の実機、libxml2 2.15.4):
+  tests/svg-security/xinclude-malformed.svg (途中で切れた XML を取り込む) が Guard Malloc の下で
+  rsvg_end_element の strcmp で SIGSEGV。
+  取り込む文書で XML のエラー (未定義の実体など) が起きた場合も同じ。CVE-2026-96889 の検査の入力も、
+  0003 を当てた後はこの経路で異常終了していた。
+変更: 名前を g_intern_string で GLib に持たせ、解析器より長く生きるようにする。
+g_strdup で複製して解放する形は取らない (ノードの解放の経路が型ごとに分かれていて、漏れや二重解放の危険がある)。
+intern した文字列はプロセスが終わるまで残る。量は読んだ文書の要素名の種類の数まで。
+名前を読むのは rsvg_end_element の比較だけ (rsvg-base.c、2.40.21 で grep して確認)。
+
+--- a/rsvg-base.c
++++ b/rsvg-base.c
+@@ -326,7 +326,10 @@
+ 
+     if (newnode) {
+         g_assert (RSVG_NODE_TYPE (newnode) != RSVG_NODE_TYPE_INVALID);
+-        newnode->name = (char *) name; /* libxml will keep this while parsing */
++        /* oldmac-build: 解析器の文字列をそのまま持つと、xi:include で取り込んだ文書の解析器を解放した後に
++         * 解放済みのメモリを指す (取り込む文書が途中で切れていると、rsvg_end_element の strcmp で読む)。
++         * GLib の intern された文字列にして、解析器より長く生きるようにする */
++        newnode->name = g_intern_string (name);
+         newnode->parent = ctx->priv->currentnode;
+         rsvg_node_set_atts (newnode, ctx, atts);
+         rsvg_defs_register_memory (ctx->priv->defs, newnode);
+--- a/rsvg-private.h
++++ b/rsvg-private.h
+@@ -329,7 +329,7 @@
+     RsvgNode *parent;
+     GPtrArray *children;
+     RsvgNodeType type;
+-    const char *name; /* owned by the xmlContext, invalid after parsing! */
++    const char *name; /* oldmac-build: g_intern_string した文字列 (rsvg-base.c の rsvg_standard_element_start) */
+     void (*free) (RsvgNode * self);
+     void (*draw) (RsvgNode * self, RsvgDrawingCtx * ctx, int dominate);
+     void (*set_atts) (RsvgNode * self, RsvgHandle * ctx, RsvgPropertyBag *);

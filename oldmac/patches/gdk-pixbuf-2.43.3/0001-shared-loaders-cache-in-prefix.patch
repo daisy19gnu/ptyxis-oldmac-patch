@@ -1,0 +1,41 @@
+gdk-pixbuf-io: 外部のローダーの一覧 (loaders.cache) を共有の prefix/lib から読む (OLDMAC_SHARED_LOADERS のとき)
+
+理由: oldmac-build はパッケージごとに pkgs/<名前-版>/ へ入れ、prefix/ にリンクで集める (scripts/pkg.py)。
+gdk-pixbuf は一覧を自分のパッケージの中 (GDK_PIXBUF_LIBDIR) から読むので、別のパッケージ (librsvg) の
+SVG のローダーを足せない。一覧を両方のパッケージが持つと prefix/ で衝突する (2026-12-13、pkg.py link)。
+変更 (scripts/recipes/gdk-pixbuf.sh が -DOLDMAC_SHARED_LOADERS を付けたときだけ):
+- 一覧は <GDK_PIXBUF_PREFIX>/../../prefix/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache (GDK_PIXBUF_MODULE_FILE の指定が優先)
+- 一覧のファイルが無ければ、組み込みのローダーだけで初期化済みとする。上流のままだと FALSE を返し、
+  次の呼び出しで組み込みのローダーをもう一度登録する
+gdk-pixbuf のパッケージ自身は一覧を持たない (recipe で消す)。一覧は librsvg のパッケージが持つ。
+
+--- a/gdk-pixbuf/gdk-pixbuf-io.c
++++ b/gdk-pixbuf/gdk-pixbuf-io.c
+@@ -360,6 +360,12 @@
+ {
+   gchar *result = g_strdup (g_getenv ("GDK_PIXBUF_MODULE_FILE"));
+ 
++#ifdef OLDMAC_SHARED_LOADERS
++  /* oldmac-build: パッケージは pkgs/<名前-版>/ に分かれ、prefix/ (同じ親) にリンクで集める。
++   * ローダーは別のパッケージ (librsvg) が持つので、一覧も共有の prefix/lib から読む */
++  if (!result)
++          result = g_build_filename (GDK_PIXBUF_PREFIX, "..", "..", "prefix", "lib", "gdk-pixbuf-2.0", GDK_PIXBUF_BINARY_VERSION, "loaders.cache", NULL);
++#endif
+   if (!result)
+           result = g_build_filename (GDK_PIXBUF_LIBDIR, "gdk-pixbuf-2.0", GDK_PIXBUF_BINARY_VERSION, "loaders.cache", NULL);
+ 
+@@ -702,6 +708,14 @@
+ #ifdef USE_GMODULE
+ 	module_file = gdk_pixbuf_get_module_file ();
+ #endif
++#ifdef OLDMAC_SHARED_LOADERS
++	/* 外部のローダーが 1 つも入っていなければ一覧のファイルも無い。組み込みのローダーだけで初期化済みとする
++	 * (FALSE を返すと、次に呼ばれたとき組み込みのローダーをもう一度登録してしまう) */
++	if (!g_file_test (module_file, G_FILE_TEST_EXISTS)) {
++		g_free (module_file);
++		return TRUE;
++	}
++#endif
+ 	ret = gdk_pixbuf_io_init_modules (module_file, NULL);
+ 	g_free (module_file);
+ 	return ret;

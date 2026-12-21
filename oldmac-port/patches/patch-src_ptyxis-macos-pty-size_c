@@ -1,0 +1,111 @@
+Add src/ptyxis-macos-pty-size.c and its header (macOS only).
+
+ptyxis_macos_pty_size_repair() sets the terminal size again when VTE has
+read 0 columns or 0 rows from the pty; see
+patch-src_ptyxis-terminal_c-pty-size-macos.
+
+--- src/ptyxis-macos-pty-size.c.orig
++++ src/ptyxis-macos-pty-size.c
+@@ -0,0 +1,71 @@
++/*
++ * ptyxis-macos-pty-size.c
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++/* On macOS a pty master refuses TIOCSWINSZ and TIOCGWINSZ (ENOTTY) until
++ * its slave has been opened, and once the slave is open TIOCGWINSZ
++ * succeeds with 0 columns and 0 rows if no size was set before.  Ptyxis
++ * opens the slave only when it starts the shell, so VTE's first attempt
++ * to set the size fails, and a later measure, which reads the size back,
++ * leaves the terminal with 0 columns, which VTE does not expect.
++ *
++ * VTE never sets a size of 0 itself, so a size of 0 can only come from
++ * such a read.  Set the size again: the slave is open by now, so setting
++ * it works.
++ */
++
++#include <vte/vte.h>
++
++#include "ptyxis-macos-pty-size.h"
++
++#define FALLBACK_COLUMNS 80
++#define FALLBACK_ROWS    24
++
++void
++ptyxis_macos_pty_size_repair (VteTerminal *terminal)
++{
++  GtkWidget *widget = GTK_WIDGET (terminal);
++  glong char_width;
++  glong char_height;
++  long columns;
++  long rows;
++
++  g_return_if_fail (VTE_IS_TERMINAL (terminal));
++
++  if (vte_terminal_get_column_count (terminal) > 0 &&
++      vte_terminal_get_row_count (terminal) > 0)
++    return;
++
++  char_width = vte_terminal_get_char_width (terminal);
++  char_height = vte_terminal_get_char_height (terminal);
++
++  if (char_width > 0 && char_height > 0 && gtk_widget_get_width (widget) > 0)
++    {
++      /* An estimate from the current allocation; the next allocation
++       * sets the exact size. */
++      columns = MAX (2, gtk_widget_get_width (widget) / char_width);
++      rows = MAX (1, gtk_widget_get_height (widget) / char_height);
++    }
++  else
++    {
++      columns = FALLBACK_COLUMNS;
++      rows = FALLBACK_ROWS;
++    }
++
++  vte_terminal_set_size (terminal, columns, rows);
++}
+--- src/ptyxis-macos-pty-size.h.orig
++++ src/ptyxis-macos-pty-size.h
+@@ -0,0 +1,28 @@
++/*
++ * ptyxis-macos-pty-size.h
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++#pragma once
++
++#include <vte/vte.h>
++
++G_BEGIN_DECLS
++
++void ptyxis_macos_pty_size_repair (VteTerminal *terminal);
++
++G_END_DECLS

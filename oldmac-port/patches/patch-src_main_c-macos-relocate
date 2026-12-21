@@ -1,0 +1,35 @@
+Find the translations relative to the program on macOS.
+
+LOCALEDIR is fixed when Ptyxis is built. Ptyxis.app from the .dmg can be
+put in any folder, so use PREFIX/share/locale next to the running
+program when it exists (patch-src_ptyxis-macos-relocate_c).
+
+--- src/main.c.orig
++++ src/main.c
+@@ -28,6 +28,9 @@
+ #include "ptyxis-application.h"
+ #include "ptyxis-palette.h"
+ #include "ptyxis-util.h"
++#ifdef __APPLE__
++# include "ptyxis-macos-relocate.h"
++#endif
+ 
+ static gint64 default_rlimit_nofile;
+ 
+@@ -212,7 +215,16 @@
+   gboolean standalone = FALSE;
+   int ret;
+ 
++#ifdef __APPLE__
++  {
++    /* Ptyxis.app can be in any folder. */
++    g_autofree char *localedir = ptyxis_macos_relocate ("share/locale");
++
++    bindtextdomain (GETTEXT_PACKAGE, localedir != NULL ? localedir : LOCALEDIR);
++  }
++#else
+   bindtextdomain (GETTEXT_PACKAGE, LOCALEDIR);
++#endif
+   bind_textdomain_codeset (GETTEXT_PACKAGE, "UTF-8");
+   textdomain (GETTEXT_PACKAGE);
+ 

@@ -1,0 +1,48 @@
+Set IUTF8 in the child before it writes on macOS.
+
+On OS X 10.11, tcsetattr() on the pty master discards the output the
+child has written and the master has not read yet, even when nothing
+changes.  VTE sets IUTF8 through the master when the terminal takes the
+pty (Terminal::set_pty -> Pty::set_utf8), which can be after the shell
+has printed its prompt, so the prompt was lost.  Set IUTF8 in the child
+before exec, so VTE finds it set and does not call tcsetattr().
+
+--- agent/ptyxis-run-context.c.orig
++++ agent/ptyxis-run-context.c
+@@ -27,6 +27,9 @@
+ # include <sys/prctl.h>
+ #endif
+ #include <sys/resource.h>
++#ifdef __APPLE__
++# include <termios.h>
++#endif
+ #include <unistd.h>
+ 
+ #include "ptyxis-agent-compat.h"
+@@ -928,6 +931,26 @@
+     {
+       if (isatty (STDIN_FILENO))
+         ioctl (STDIN_FILENO, TIOCSCTTY, 0);
++
++#if defined(__APPLE__) && defined(IUTF8)
++      /* On OS X 10.11, tcsetattr() on the pty master discards the output the
++       * shell has written and the master has not read yet.  VTE sets IUTF8
++       * through the master when the terminal takes the pty, which can be
++       * after the shell has printed its prompt.  Set IUTF8 here, before the
++       * shell writes anything, so that VTE finds it set and leaves termios
++       * alone.
++       */
++      if (isatty (STDIN_FILENO))
++        {
++          struct termios tio;
++
++          if (tcgetattr (STDIN_FILENO, &tio) == 0 && !(tio.c_iflag & IUTF8))
++            {
++              tio.c_iflag |= IUTF8;
++              tcsetattr (STDIN_FILENO, TCSANOW, &tio);
++            }
++        }
++#endif
+     }
+ }
+ 

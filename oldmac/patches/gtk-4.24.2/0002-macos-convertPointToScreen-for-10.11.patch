@@ -1,0 +1,19 @@
+gdk/macos: convertPointToScreen: (10.12) を convertRectToScreen: (10.7) で置き換える
+
+理由: 10.11 の NSWindow に convertPointToScreen: は無い。宣言が無いので clang 8 は戻り値を id と見なし、
+"returning 'id' from a function with incompatible result type 'NSPoint'" で止まる
+(gdkmacosutils-private.h:46、12 ファイル。2026-12-12 の ninja -k 0)。
+実行時も 10.11 ではこのセレクタが無く、例外で異常終了する。
+変更: 原点 point・大きさ 0 の矩形を convertRectToScreen: で変換し、その原点を返す。
+convertRectToScreen: は矩形の原点を同じ座標変換で移すので、点の変換と同じ値になる。
+
+--- a/gdk/macos/gdkmacosutils-private.h
++++ b/gdk/macos/gdkmacosutils-private.h
+@@ -43,5 +43,6 @@
+ convert_nspoint_to_screen (NSWindow *window,
+                            NSPoint   point)
+ {
+-  return [window convertPointToScreen:point];
++  /* convertPointToScreen: は 10.12 から。10.7 からある convertRectToScreen: の大きさ 0 の矩形で同じ値を得る */
++  return [window convertRectToScreen:NSMakeRect (point.x, point.y, 0, 0)].origin;
+ }

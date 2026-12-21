@@ -1,0 +1,19 @@
+roaring: const 付きの _Atomic への atomic_load_explicit で const を外す (clang 8 向け)
+
+理由: clang 8 (Apple LLVM 8.0.0) は "address argument to atomic operation must be a pointer to non-const
+_Atomic type ('const croaring_refcount_t *')" で止まる (gtk/roaring/roaring.h:534、2026-12-12)。
+新しい clang は const の atomic load を許す (C11 の欠陥報告 DR 459 での扱いと見ているが、出典は未確認)。
+変更: 読み込みだけなので、ポインタの const をキャストで外す。書き込みはしないので動作は同じ。
+
+--- a/gtk/roaring/roaring.h
++++ b/gtk/roaring/roaring.h
+@@ -531,7 +531,8 @@
+ }
+ 
+ static inline uint32_t croaring_refcount_get(const croaring_refcount_t *val) {
+-    return atomic_load_explicit(val, memory_order_relaxed);
++    /* clang 8 は const の _Atomic への atomic_load を受け付けない (C11 DR 459 以前の扱い)。読むだけなので const を外す */
++    return atomic_load_explicit((croaring_refcount_t *)val, memory_order_relaxed);
+ }
+ #elif CROARING_ATOMIC_IMPL == CROARING_ATOMIC_IMPL_CPP
+ #include <atomic>

@@ -1,0 +1,92 @@
+configure: macOS では pangoft2・fontconfig を必須にしない (Windows と同じ扱い)
+
+理由: configure は Windows 以外で pangoft2 と fontconfig を必須にしている。当方の pango は macOS の
+CoreText を使い、pangoft2 を作らない。"Package 'pangoft2' not found" で止まる (2026-12-13、10.11 の実機)。
+pangoft2 を使うのは HAVE_PANGOFT2 のときだけの検査用のフォントの設定 (rsvg-cairo-draw.c:374-454) で、
+無いときは pango_cairo_font_map_get_default () を使う (Windows と同じ経路)。
+変更: 生成済みの configure を直接変える (autoreconf を使わない)。LIBRSVG の必須の一覧から pangoft2 を外し、
+darwin では「必須」のエラーを出さない。configure.ac は変えていない。
+
+--- a/configure
++++ b/configure
+@@ -13877,7 +13877,6 @@
+ 	gio-2.0 >= $GIO_REQUIRED \
+ 	libxml-2.0 >= $LIBXML_REQUIRED \
+ 	pangocairo >= $PANGO_REQUIRED \
+-	pangoft2 >= $PANGO_REQUIRED \
+ 	cairo >= $CAIRO_REQUIRED \
+ 	cairo-png >= $CAIRO_REQUIRED
+         libcroco-0.6 >= $CROCO_REQUIRED" >&5
+@@ -13887,7 +13886,6 @@
+ 	gio-2.0 >= $GIO_REQUIRED \
+ 	libxml-2.0 >= $LIBXML_REQUIRED \
+ 	pangocairo >= $PANGO_REQUIRED \
+-	pangoft2 >= $PANGO_REQUIRED \
+ 	cairo >= $CAIRO_REQUIRED \
+ 	cairo-png >= $CAIRO_REQUIRED
+         libcroco-0.6 >= $CROCO_REQUIRED... " >&6; }
+@@ -13912,7 +13910,6 @@
+ 	gio-2.0 >= $GIO_REQUIRED \
+ 	libxml-2.0 >= $LIBXML_REQUIRED \
+ 	pangocairo >= $PANGO_REQUIRED \
+-	pangoft2 >= $PANGO_REQUIRED \
+ 	cairo >= $CAIRO_REQUIRED \
+ 	cairo-png >= $CAIRO_REQUIRED
+         libcroco-0.6 >= $CROCO_REQUIRED") 2>&5
+@@ -13925,7 +13922,6 @@
+ 	gio-2.0 >= $GIO_REQUIRED \
+ 	libxml-2.0 >= $LIBXML_REQUIRED \
+ 	pangocairo >= $PANGO_REQUIRED \
+-	pangoft2 >= $PANGO_REQUIRED \
+ 	cairo >= $CAIRO_REQUIRED \
+ 	cairo-png >= $CAIRO_REQUIRED
+         libcroco-0.6 >= $CROCO_REQUIRED" 2>/dev/null`
+@@ -13956,7 +13952,6 @@
+ 	gio-2.0 >= $GIO_REQUIRED \
+ 	libxml-2.0 >= $LIBXML_REQUIRED \
+ 	pangocairo >= $PANGO_REQUIRED \
+-	pangoft2 >= $PANGO_REQUIRED \
+ 	cairo >= $CAIRO_REQUIRED \
+ 	cairo-png >= $CAIRO_REQUIRED
+         libcroco-0.6 >= $CROCO_REQUIRED") 2>&5
+@@ -13969,7 +13964,6 @@
+ 	gio-2.0 >= $GIO_REQUIRED \
+ 	libxml-2.0 >= $LIBXML_REQUIRED \
+ 	pangocairo >= $PANGO_REQUIRED \
+-	pangoft2 >= $PANGO_REQUIRED \
+ 	cairo >= $CAIRO_REQUIRED \
+ 	cairo-png >= $CAIRO_REQUIRED
+         libcroco-0.6 >= $CROCO_REQUIRED" 2>/dev/null`
+@@ -13999,7 +13993,6 @@
+ 	gio-2.0 >= $GIO_REQUIRED \
+ 	libxml-2.0 >= $LIBXML_REQUIRED \
+ 	pangocairo >= $PANGO_REQUIRED \
+-	pangoft2 >= $PANGO_REQUIRED \
+ 	cairo >= $CAIRO_REQUIRED \
+ 	cairo-png >= $CAIRO_REQUIRED
+         libcroco-0.6 >= $CROCO_REQUIRED" 2>&1`
+@@ -14010,7 +14003,6 @@
+ 	gio-2.0 >= $GIO_REQUIRED \
+ 	libxml-2.0 >= $LIBXML_REQUIRED \
+ 	pangocairo >= $PANGO_REQUIRED \
+-	pangoft2 >= $PANGO_REQUIRED \
+ 	cairo >= $CAIRO_REQUIRED \
+ 	cairo-png >= $CAIRO_REQUIRED
+         libcroco-0.6 >= $CROCO_REQUIRED" 2>&1`
+@@ -14024,7 +14016,6 @@
+ 	gio-2.0 >= $GIO_REQUIRED \
+ 	libxml-2.0 >= $LIBXML_REQUIRED \
+ 	pangocairo >= $PANGO_REQUIRED \
+-	pangoft2 >= $PANGO_REQUIRED \
+ 	cairo >= $CAIRO_REQUIRED \
+ 	cairo-png >= $CAIRO_REQUIRED
+         libcroco-0.6 >= $CROCO_REQUIRED) were not met:
+@@ -15804,7 +15795,7 @@
+ 	have_fontconfig=yes
+ fi
+ 
+-if test "x$native_win32" != "xyes"; then
++if test "x$native_win32" != "xyes" -a "x$host_os" = "x${host_os#darwin}"; then
+   if test "x$have_pangoft2" != "xyes" -o "x$have_fontconfig" != "xyes"; then
+     as_fn_error $? "pangoft2 and fontconfig are required for non-Windows platforms." "$LINENO" 5
+   fi

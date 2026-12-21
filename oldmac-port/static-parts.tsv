@@ -1,0 +1,6 @@
+# パッケージの中に静的にリンクされ、別の dylib としては入らない物 (ライセンスの一覧とソースの添付に加える)。
+# 名前は sources.tsv の「名前-版」の名前の部分。版は sources.tsv から引く (ここには書かない)。
+# <パッケージの名前>	<中に入っている物の名前>
+libadwaita	ministream
+vte	llvm-project
+intl-shim	gettext

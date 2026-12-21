@@ -1,0 +1,80 @@
+Add app.quit, bind Super+M to minimize, use a 16 pt system font.
+
+On macOS GTK binds Super+Q and the application menu's Quit item to
+app.quit, which Ptyxis did not have. The new action closes each window
+as its close button does, so a window with a running command still
+asks first. Super+M minimizes the window, as in every macOS
+application. Without a desktop font setting the terminal font is
+Monospace 16 instead of Monospace 11.
+
+--- src/ptyxis-application.c.orig
++++ src/ptyxis-application.c
+@@ -81,6 +81,9 @@
+ static void ptyxis_application_focus_tab_by_uuid (GSimpleAction *action,
+                                                   GVariant      *param,
+                                                   gpointer       user_data);
++static void ptyxis_application_quit              (GSimpleAction *action,
++                                                  GVariant      *param,
++                                                  gpointer       user_data);
+ static void ptyxis_application_apply_default_size(PtyxisApplication *self,
+                                                   PtyxisTerminal    *terminal);
+ 
+@@ -92,6 +95,7 @@
+   { "new-window", ptyxis_application_new_window_action },
+   { "new-tab", ptyxis_application_new_tab_action },
+   { "make-default", ptyxis_application_make_default },
++  { "quit", ptyxis_application_quit },
+ };
+ 
+ G_DEFINE_FINAL_TYPE (PtyxisApplication, ptyxis_application, ADW_TYPE_APPLICATION)
+@@ -957,6 +961,13 @@
+                                    G_N_ELEMENTS (action_entries),
+                                    self);
+ 
++  /* GTK binds <Meta>q to app.quit and <Meta>h to hide on macOS;
++   * add the other window shortcut every macOS application has.
++   */
++  gtk_application_set_accels_for_action (GTK_APPLICATION (self),
++                                         "window.minimize",
++                                         (const char * const[]) { "<Meta>m", NULL });
++
+   if (self->xdg_terminals_list_monitor != NULL)
+     {
+       g_signal_connect_object (self->xdg_terminals_list_monitor,
+@@ -1192,7 +1203,7 @@
+   g_application_add_main_option_entries (G_APPLICATION (self), main_entries);
+   g_application_set_option_context_summary (G_APPLICATION (self), summary->str);
+ 
+-  self->system_font_name = g_strdup ("Monospace 11");
++  self->system_font_name = g_strdup ("Monospace 16");
+ }
+ 
+ static void
+@@ -1404,6 +1415,27 @@
+ }
+ 
+ static void
++ptyxis_application_quit (GSimpleAction *action,
++                         GVariant      *param,
++                         gpointer       user_data)
++{
++  PtyxisApplication *self = user_data;
++  GList *windows;
++
++  g_assert (PTYXIS_IS_APPLICATION (self));
++
++  /* Close each window as its close button does, so a window with a
++   * running command still asks before it goes away.  The application
++   * exits when the last window is gone.
++   */
++  windows = g_list_copy_deep (gtk_application_get_windows (GTK_APPLICATION (self)),
++                              (GCopyFunc) g_object_ref, NULL);
++  for (const GList *iter = windows; iter != NULL; iter = iter->next)
++    gtk_window_close (GTK_WINDOW (iter->data));
++  g_list_free_full (windows, g_object_unref);
++}
++
++static void
+ ptyxis_application_about (GSimpleAction *action,
+                           GVariant      *param,
+                           gpointer       user_data)

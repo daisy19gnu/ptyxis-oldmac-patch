@@ -1,0 +1,49 @@
+gsk: OS X の Intel HD Graphics 3000 では GL レンダラーを使わない
+
+ドライバが大きな shader をコンパイルすると GPU の処理が終わらず hang する
+(oldmac-build records/2026-12-12-gtk4-port.md「GL レンダラー」)。macOS のバックエンドだけ。
+GSK_RENDERER=gl の明示は残す。
+
+--- a/gsk/gskrenderer.c	2026-12-13 02:39:44.581312901 +0900
++++ b/gsk/gskrenderer.c	2026-12-13 02:40:16.555600866 +0900
+@@ -55,6 +55,10 @@
+ #include "broadway/gskbroadwayrenderer.h"
+ #endif
+ 
++#ifdef GDK_WINDOWING_MACOS
++#include <gdk/macos/gdkmacos.h>
++#endif
++
+ typedef struct
+ {
+   GObject parent_instance;
+@@ -590,12 +594,26 @@
+       return FALSE;
+     }
+ 
+-  if (as_fallback)
+-    return TRUE;
+-
+   context = gdk_display_get_gl_context (display);
+   gdk_gl_context_make_current (context);
+ 
++  /* oldmac: OS X 10.11 の Intel HD Graphics 3000 では、border などの大きな shader を
++   * ドライバがコンパイルすると GPU の処理が終わらず、GPU が hang する (2026-12-13 実測)。
++   * ドライバは直せないので、フォールバックとしても GL を使わない。
++   * GSK_RENDERER=gl を明示した場合はここを通らないので、調査には使える */
++#ifdef GDK_WINDOWING_MACOS
++  if (GDK_IS_MACOS_DISPLAY (display) &&
++      strstr ((const char *) glGetString (GL_RENDERER), "HD Graphics 3000") != NULL)
++    {
++      GSK_DEBUG (RENDERER, "Not using GL%s: Intel HD Graphics 3000 hangs the GPU",
++                 as_fallback ? " as fallback" : "");
++      return FALSE;
++    }
++#endif
++
++  if (as_fallback)
++    return TRUE;
++
+   if (strstr ((const char *) glGetString (GL_RENDERER), "llvmpipe") != NULL)
+     {
+       GSK_DEBUG (RENDERER, "Not using GL: renderer is llvmpipe");

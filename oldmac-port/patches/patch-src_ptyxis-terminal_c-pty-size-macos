@@ -1,0 +1,48 @@
+Keep the terminal from being left with 0 columns on macOS.
+
+On macOS a pty master refuses TIOCSWINSZ and TIOCGWINSZ until its slave
+has been opened; once the slave is open, TIOCGWINSZ succeeds with 0
+columns and 0 rows if no size was set before. Ptyxis opens the slave
+only when it starts the shell, so VTE's first attempt to set the size
+failed, and a later measure, which reads the size back, could leave the
+terminal with 0 columns until it was resized.
+
+After VTE's measure and size_allocate, call
+ptyxis_macos_pty_size_repair() (patch-src_ptyxis-macos-pty-size_c),
+which sets the size again when it is 0. The include is next to the one
+added by patch-src_ptyxis-terminal_c-preedit-macos, which is applied
+first.
+
+--- src/ptyxis-terminal.c.orig
++++ src/ptyxis-terminal.c
+@@ -34,6 +34,7 @@
+ #include "ptyxis-custom-link.h"
+ #ifdef __APPLE__
+ # include "ptyxis-macos-preedit.h"
++# include "ptyxis-macos-pty-size.h"
+ #endif
+ #include "ptyxis-shortcuts.h"
+ #include "ptyxis-tab.h"
+@@ -937,6 +938,11 @@
+                                                             minimum_baseline,
+                                                             natural_baseline);
+ 
++#ifdef __APPLE__
++  /* VTE reads the pty size back here; it can read 0 columns on macOS. */
++  ptyxis_macos_pty_size_repair (VTE_TERMINAL (self));
++#endif
++
+   gtk_widget_measure (GTK_WIDGET (self->size_revealer),
+                       orientation, for_size,
+                       &min_revealer, &nat_revealer, NULL, NULL);
+@@ -975,6 +981,10 @@
+ 
+   GTK_WIDGET_CLASS (ptyxis_terminal_parent_class)->size_allocate (widget, width, height, baseline);
+ 
++#ifdef __APPLE__
++  ptyxis_macos_pty_size_repair (VTE_TERMINAL (self));
++#endif
++
+   column_count = vte_terminal_get_column_count (VTE_TERMINAL (self));
+   row_count = vte_terminal_get_row_count (VTE_TERMINAL (self));
+   emit_size_changed = self->n_columns != column_count || self->n_rows != row_count;

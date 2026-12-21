@@ -1,0 +1,25 @@
+gdk/macos: NSKeyedArchiver の requiringSecureCoding:error: (10.13) を、10.13 未満では従来の形にする
+
+理由: +[NSKeyedArchiver archivedDataWithRootObject:requiringSecureCoding:error:] は 10.13 から。10.11 では
+"class method ... not found (return type defaults to 'id') [-Werror,-Wobjc-method-access]" で止まる
+(gdkmacospasteboard.c:435、2026-12-12。この -Werror は scripts/build.sh が付けている)。
+変更: 配備ターゲットが 10.13 未満なら +archivedDataWithRootObject: (10.0 から) を使う。
+色 (NSColor) をクリップボードへ書くときだけの経路。符号化の形式は同じ NSKeyedArchiver の形式で、
+安全な復号 (secure coding) の要求を付けないことだけが違う。
+付記 (上流のまま、変えていない): 直後の `if (error)` は nserror ではなく関数の引数 error を見ている。
+
+--- a/gdk/macos/gdkmacospasteboard.c
++++ b/gdk/macos/gdkmacospasteboard.c
+@@ -432,7 +432,12 @@
+                                                blue:color[2] / 65535.0
+                                               alpha:color[3] / 65535.0]
+                               colorUsingColorSpace:[NSColorSpace genericRGBColorSpace]];
++#if __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ >= 101300
+           data = [NSKeyedArchiver archivedDataWithRootObject:nscolor requiringSecureCoding:YES error: &nserror];
++#else
++          /* requiringSecureCoding:error: は 10.13 から。それより前は 10.0 からある形で符号化する */
++          data = [NSKeyedArchiver archivedDataWithRootObject:nscolor];
++#endif
+           if (error)
+             g_warning ("Encoding color failed");
+         }

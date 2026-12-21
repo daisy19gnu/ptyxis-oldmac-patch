@@ -1,0 +1,48 @@
+spawn: OS X 10.11 で、起動直後に子が書いた出力が消える
+
+10.11 では、master 側の tcsetattr() が、子が書いてまだ読まれていない出力を捨てる
+(変更が無い tcsetattr() でも捨てる)。VTE は子を起動した約 45 ms 後に
+Terminal::set_pty -> Pty::set_utf8(true) で tcsetattr() を呼ぶため、子が最初に書いた
+出力が端末に出なかった (tests/vte-harness.c で 3 回中 3 回。50 ms 待ってから書くと出る)。
+pty を作った直後に IUTF8 を立てることはできない (10.11 では peer を開くまで master の
+tcgetattr() が ENOTTY、peer を閉じて開き直すと termios が初期値に戻る)。
+そこで子の側で、peer を制御端末にした後、何も書く前に IUTF8 を立てる。親の set_utf8(true) は
+フラグが立っているのを見て tcsetattr() を呼ばない。
+(2026-12-20、10.11.6 で ttyspy による呼び出しの記録と、C の小さなプログラムで確認)
+
+--- a/src/spawn.cc	2026-12-20 14:41:24.229441174 +0900
++++ b/src/spawn.cc	2026-12-20 14:41:24.350353258 +0900
+@@ -33,6 +33,9 @@
+ #include <sys/ioctl.h>
+ #include <errno.h>
+ #include <fcntl.h>
++#ifdef __APPLE__
++#include <termios.h>
++#endif
+ 
+ #include <glib/gi18n-lib.h>
+ #include <glib-unix.h>
+@@ -435,6 +438,23 @@
+                 }
+         }
+ #endif
++
++#if defined(__APPLE__) && defined(IUTF8)
++        /* On OS X 10.11, tcsetattr() on the master discards the output the
++         * child has written and the master has not read yet, and the parent
++         * calls it (Pty::set_utf8) after the child has started.  Set IUTF8
++         * here, before the child writes anything, so that the parent finds it
++         * set and does not call tcsetattr().  The flag cannot be set earlier:
++         * termios is reset when the peer is opened.
++         */
++        {
++                struct termios tio;
++                if (tcgetattr(peer_fd, &tio) == 0 && !(tio.c_iflag & IUTF8)) {
++                        tio.c_iflag |= IUTF8;
++                        (void)tcsetattr(peer_fd, TCSANOW, &tio);
++                }
++        }
++#endif
+ 
+         /* Replace the placeholders with the FD assignment for the PTY */
+         m_fd_map[0].first = peer_fd;

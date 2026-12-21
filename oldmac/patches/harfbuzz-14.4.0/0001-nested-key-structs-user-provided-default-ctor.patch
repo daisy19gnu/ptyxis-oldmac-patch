@@ -1,0 +1,42 @@
+clang 8 (Apple LLVM 8.0.0) 向け: 入れ子の構造体の `X () = default;` を `X () {}` にする
+
+理由: hb_depend_context_t の中に入れ子で定義された glyph_set_cache_key_t / context_set_cache_key_t /
+recurse_key_t は、メンバに既定値 (= nullptr 等) を持ち、既定コンストラクタを `= default` で宣言している。
+clang 8 はこれを使えないものとして扱い、次で止まる (logs/2026-12-12/152-compile-harfbuzz-14.4.0.log):
+  hb-ot-layout-gsubgpos.hh:2421:50: error: no matching constructor for initialization of
+  'hb_depend_context_t::context_set_cache_key_t'
+  note: candidate constructor not viable: requires 6 arguments, but 0 were provided
+(入れ子のクラスの既定値付きメンバと = default の組み合わせを、外側のクラスが完成する前は扱えない古い clang の
+既知の問題と見ている。出典は未確認)
+変更: 空の本体を持つ既定コンストラクタにする。メンバの既定値はそのまま適用されるので値は同じ。
+ビルドツリー上での試行で、この 3 か所以外に同じ形のエラーは出なかった。
+
+--- a/src/hb-ot-layout-gsubgpos.hh	2026-08-27 04:27:05.000000000 +0900
++++ b/src/hb-ot-layout-gsubgpos.hh	2026-12-12 17:03:41.301076627 +0900
+@@ -393,7 +393,7 @@
+ 
+   struct glyph_set_cache_key_t
+   {
+-    glyph_set_cache_key_t () = default;
++    glyph_set_cache_key_t () {}
+     glyph_set_cache_key_t (const void *data_, unsigned value_, glyph_set_type_t type_)
+       : data (data_), value (value_), type (type_) {}
+ 
+@@ -414,7 +414,7 @@
+ 
+   struct context_set_cache_key_t
+   {
+-    context_set_cache_key_t () = default;
++    context_set_cache_key_t () {}
+     context_set_cache_key_t (const void *rule_,
+ 			     const void *record_,
+ 			     const void *data_,
+@@ -454,7 +454,7 @@
+ 
+   struct recurse_key_t
+   {
+-    recurse_key_t () = default;
++    recurse_key_t () {}
+     recurse_key_t (unsigned lookup_index_,
+                    hb_codepoint_t active_glyphs_,
+                    hb_codepoint_t recurse_path_,

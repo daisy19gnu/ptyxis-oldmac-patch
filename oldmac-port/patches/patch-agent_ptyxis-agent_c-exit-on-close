@@ -1,0 +1,58 @@
+Exit ptyxis-agent when its client goes away.
+
+On Linux the client spawns the agent with prctl(PR_SET_PDEATHSIG, SIGKILL),
+so the agent dies with Ptyxis. macOS has no equivalent, and the agent
+never returns from its main loop: every Ptyxis exit left an agent behind
+with PPID 1. Quit the main loop when the private D-Bus connection to the
+client is closed.
+
+--- agent/ptyxis-agent.c.orig
++++ agent/ptyxis-agent.c
+@@ -62,6 +62,20 @@
+   g_main_loop_quit (agent->main_loop);
+ }
+ 
++#ifndef __linux__
++/* Linux ties the agent's lifetime to the client with
++ * prctl(PR_SET_PDEATHSIG). Elsewhere, exit when the client side of the
++ * private D-Bus connection goes away so the agent is not left behind. */
++static void
++ptyxis_agent_bus_closed_cb (GDBusConnection *bus,
++                            gboolean         remote_peer_vanished,
++                            GError          *error,
++                            gpointer         user_data)
++{
++  ptyxis_agent_quit (user_data, 0);
++}
++#endif
++
+ G_GNUC_UNUSED
+ static gboolean
+ ptyxis_agent_init (PtyxisAgent  *agent,
+@@ -159,6 +173,13 @@
+ 
+   ptyxis_agent_impl_add_provider (agent->impl, podman);
+ 
++#ifndef __linux__
++  g_signal_connect (agent->bus,
++                    "closed",
++                    G_CALLBACK (ptyxis_agent_bus_closed_cb),
++                    agent);
++#endif
++
+   g_dbus_connection_start_message_processing (agent->bus);
+ 
+   return TRUE;
+@@ -179,6 +200,12 @@
+   g_clear_object (&agent->impl);
+   g_clear_object (&agent->socket);
+   g_clear_object (&agent->stream);
++#ifndef __linux__
++  if (agent->bus != NULL)
++    g_signal_handlers_disconnect_by_func (agent->bus,
++                                          G_CALLBACK (ptyxis_agent_bus_closed_cb),
++                                          agent);
++#endif
+   g_clear_object (&agent->bus);
+   g_clear_pointer (&agent->main_loop, g_main_loop_unref);
+ }

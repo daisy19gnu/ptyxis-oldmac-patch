@@ -1,0 +1,24 @@
+gtk: NSMenuItemValidation (10.14) の宣言を 10.14 未満では外す
+
+理由: NSMenuItemValidation は 10.14 で正式なプロトコルになった。10.11 では
+"no type or protocol named 'NSMenuItemValidation'" で止まる (gtkapplication-quartz.c:140、2026-12-12)。
+変更: 10.14 未満ではプロトコルの宣言だけを外す。validateMenuItem: の実装はそのまま残る。
+それより前の AppKit は、メソッドが在れば呼ぶ (非公式プロトコル) ので、動作は変わらないと見ている。
+メニューの有効・無効の表示が正しいかは、実機での確認が必要 (未確認)。
+
+--- a/gtk/gtkapplication-quartz.c
++++ b/gtk/gtkapplication-quartz.c
+@@ -137,7 +137,13 @@
+ }
+ @end
+ 
++/* NSMenuItemValidation は 10.14 で正式なプロトコルになった。それより前は validateMenuItem: を
++ * 実装するだけで AppKit が呼ぶ (非公式プロトコル) ので、宣言から外しても動作は同じ */
++#if __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ >= 101400
+ @interface GtkMacosContentView : GdkMacosView<NSMenuItemValidation>
++#else
++@interface GtkMacosContentView : GdkMacosView
++#endif
+ 
+ /* In some cases GTK pops up a native window, such as when opening or
+  * saving a file. We map common actions such as undo, copy, paste, etc.

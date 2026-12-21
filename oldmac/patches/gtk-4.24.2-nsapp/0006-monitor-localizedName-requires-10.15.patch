@@ -1,0 +1,27 @@
+gdk/macos: -[NSScreen localizedName] (10.15) を、在るときだけ呼ぶ
+
+理由: localizedName は macOS 10.15 から。10.11 のヘッダに宣言が無く、clang 8 は
+"'NSScreen' may not respond to 'localizedName'" の警告だけで通す (gdkmacosmonitor.c:173、2026-12-12)。
+そのままでは 10.11 の実行時に "unrecognized selector" で異常終了する。
+この警告には警告グループが無く -Werror にできないため、scripts/check-objc-warnings.sh (build.sh の検査 3) で捕まえている。
+変更: respondsToSelector: で確かめてから performSelector: で呼ぶ。無い OS では名前を NULL にする。
+呼び出し元 (gdkmacosmonitor.c:303) は gdk_monitor_set_model() に渡すだけで、これは NULL を受ける (gdk/gdkmonitor.c:576-583)。
+10.11 ではモニタの型名 (GdkMonitor:model) が空になる。
+
+--- a/gdk/macos/gdkmacosmonitor.c
++++ b/gdk/macos/gdkmacosmonitor.c
+@@ -170,8 +170,12 @@
+ 
+   g_assert (screen);
+ 
+-  str = [screen localizedName];
+-  name = g_strdup ([str UTF8String]);
++  /* -[NSScreen localizedName] は 10.15 から。無い OS では名前を NULL にする (gdk_monitor_set_model は NULL を受ける) */
++  if ([screen respondsToSelector:@selector(localizedName)])
++    str = [screen performSelector:@selector(localizedName)];
++  else
++    str = nil;
++  name = str ? g_strdup ([str UTF8String]) : NULL;
+ 
+   GDK_END_MACOS_ALLOC_POOL;
+ 

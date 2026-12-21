@@ -1,0 +1,41 @@
+gtk: NSColorSampler (10.15) のスポイトを 10.15 未満では作らない
+
+理由: gtkcolorpickerquartz.c は NSColorSampler を使うが、これは macOS 10.15 から。10.11 では
+"unknown type name 'NSColorSampler'" で止まる (2026-12-12 の ninja -k 0)。
+変更: 配備ターゲット (__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__、clang が定める) が 10.15 未満のとき、
+quartz の実装を丸ごと外し、gtk_color_picker_new() はそれを呼ばない。
+結果として 10.11 ではスポイト (画面から色を拾う機能) が使えない。picker が NULL の場合は GTK 自身が
+"No suitable GtkColorPicker implementation" として扱う既存の経路に乗る (gtkcolorpicker.c)。
+
+--- a/gtk/gtkcolorpickerquartz.c
++++ b/gtk/gtkcolorpickerquartz.c
+@@ -23,6 +23,9 @@
+ 
+ #include <gio/gio.h>
+ 
++/* NSColorSampler は 10.15 から。配備ターゲットが 10.15 未満なら、この実装を作らない (gtkcolorpicker.c も同じ条件) */
++#if __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ >= 101500
++
+ struct _GtkColorPickerQuartz
+ {
+   GObject parent_instance;
+@@ -151,3 +154,5 @@
+   iface->pick = gtk_color_picker_quartz_pick;
+   iface->pick_finish = gtk_color_picker_quartz_pick_finish;
+ }
++
++#endif /* __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ >= 101500 */
+--- a/gtk/gtkcolorpicker.c
++++ b/gtk/gtkcolorpicker.c
+@@ -70,8 +70,11 @@
+   if (!picker)
+     picker = gtk_color_picker_kwin_new ();
+ #elif defined (__APPLE__)
++  /* NSColorSampler (10.15) を使う。それより前の macOS ではスポイトは使えない (picker は NULL) */
++#if __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ >= 101500
+   if (!picker)
+     picker = gtk_color_picker_quartz_new ();
++#endif
+ #elif defined (G_OS_WIN32)
+   if (!picker)
+     picker = gtk_color_picker_win32_new ();

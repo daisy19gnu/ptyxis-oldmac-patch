@@ -1,0 +1,11 @@
+_g_libintl_gettext
+_g_libintl_dgettext
+_g_libintl_dcgettext
+_g_libintl_ngettext
+_g_libintl_dngettext
+_g_libintl_dcngettext
+_g_libintl_textdomain
+_g_libintl_bindtextdomain
+_g_libintl_bind_textdomain_codeset
+__proxy_libintl_deinit
+__nl_msg_cat_cntr

@@ -1,0 +1,229 @@
+Add src/ptyxis-macos-preedit.c and its header (macOS only).
+
+They emit the preedit-start and preedit-end signals that GTK's macOS
+input method does not emit, and give the selected clause the accent
+color of the libadwaita theme as its background; see
+patch-src_ptyxis-terminal_c-preedit-macos.
+
+--- src/ptyxis-macos-preedit.c.orig
++++ src/ptyxis-macos-preedit.c
+@@ -0,0 +1,188 @@
++/*
++ * ptyxis-macos-preedit.c
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++/* GTK's macOS input method (GtkIMContextQuartz) emits preedit-changed but
++ * never preedit-start or preedit-end.  VTE hides its block cursor only
++ * between those two signals, so on macOS the block cursor stayed on top
++ * of the text being composed.  The input methods used on Linux (ibus,
++ * fcitx5) emit both.
++ *
++ * Emit them from the macOS input method context when its preedit text
++ * becomes non-empty and when it becomes empty again.  GtkIMMulticontext,
++ * which VTE uses, passes them on.  If GTK starts to emit them itself,
++ * the hooks on preedit-start and preedit-end see that and nothing is
++ * emitted twice.
++ *
++ * GTK marks the selected clause with a double underline only.  On Linux
++ * ibus-mozc also gives it a background so that it stands out.  Give it the
++ * accent color of the libadwaita theme as its background, with the accent
++ * foreground (white) as its text color, read each time the text changes
++ * so that a change of theme is followed.
++ */
++
++#include <adwaita.h>
++#include <gtk/gtk.h>
++
++#include "ptyxis-macos-preedit.h"
++
++#define QUARTZ_TYPE_NAME "GtkIMContextQuartz"
++#define ACTIVE_KEY       "ptyxis-macos-preedit-active"
++
++static void (*quartz_get_preedit_string) (GtkIMContext   *context,
++                                          char          **str,
++                                          PangoAttrList **attrs,
++                                          int            *cursor_pos);
++
++static void
++get_preedit_string_with_highlight (GtkIMContext   *context,
++                                   char          **str,
++                                   PangoAttrList **attrs,
++                                   int            *cursor_pos)
++{
++  GSList *list;
++  GdkRGBA *accent;
++  guint16 r, g, b;
++
++  quartz_get_preedit_string (context, str, attrs, cursor_pos);
++
++  if (attrs == NULL || *attrs == NULL)
++    return;
++
++  accent = adw_style_manager_get_accent_color_rgba (adw_style_manager_get_default ());
++  r = (guint16) (accent->red * 65535 + 0.5);
++  g = (guint16) (accent->green * 65535 + 0.5);
++  b = (guint16) (accent->blue * 65535 + 0.5);
++  gdk_rgba_free (accent);
++
++  list = pango_attr_list_get_attributes (*attrs);
++  for (const GSList *l = list; l != NULL; l = l->next)
++    {
++      const PangoAttribute *attr = l->data;
++      PangoAttribute *added;
++
++      if (attr->klass->type != PANGO_ATTR_UNDERLINE ||
++          ((const PangoAttrInt *) attr)->value != PANGO_UNDERLINE_DOUBLE)
++        continue;
++
++      added = pango_attr_background_new (r, g, b);
++      added->start_index = attr->start_index;
++      added->end_index = attr->end_index;
++      pango_attr_list_insert (*attrs, added);
++
++      added = pango_attr_foreground_new (0xffff, 0xffff, 0xffff);
++      added->start_index = attr->start_index;
++      added->end_index = attr->end_index;
++      pango_attr_list_insert (*attrs, added);
++    }
++  g_slist_free_full (list, (GDestroyNotify) pango_attribute_destroy);
++}
++
++/* GtkIMContextQuartz is not public: wrap its get_preedit_string once. */
++static void
++wrap_quartz_class (GType type)
++{
++  GtkIMContextClass *klass = g_type_class_ref (type);
++
++  if (klass->get_preedit_string != get_preedit_string_with_highlight)
++    {
++      quartz_get_preedit_string = klass->get_preedit_string;
++      klass->get_preedit_string = get_preedit_string_with_highlight;
++    }
++}
++
++static GObject *
++quartz_context (const GValue *values)
++{
++  GObject *object = g_value_get_object (&values[0]);
++
++  if (object != NULL && g_strcmp0 (G_OBJECT_TYPE_NAME (object), QUARTZ_TYPE_NAME) == 0)
++    {
++      /* In case the type did not exist yet at install time. */
++      if (quartz_get_preedit_string == NULL)
++        wrap_quartz_class (G_OBJECT_TYPE (object));
++      return object;
++    }
++
++  return NULL;
++}
++
++/* data is non-NULL for preedit-start, NULL for preedit-end. */
++static gboolean
++preedit_start_end_hook (GSignalInvocationHint *hint,
++                        guint                  n_values,
++                        const GValue          *values,
++                        gpointer               data)
++{
++  GObject *context = quartz_context (values);
++
++  if (context != NULL)
++    g_object_set_data (context, ACTIVE_KEY, data);
++
++  return TRUE;
++}
++
++static gboolean
++preedit_changed_hook (GSignalInvocationHint *hint,
++                      guint                  n_values,
++                      const GValue          *values,
++                      gpointer               data)
++{
++  GObject *context = quartz_context (values);
++  g_autofree char *str = NULL;
++  gboolean composing;
++  gboolean active;
++
++  if (context == NULL)
++    return TRUE;
++
++  gtk_im_context_get_preedit_string (GTK_IM_CONTEXT (context), &str, NULL, NULL);
++  composing = str != NULL && str[0] != '\0';
++  active = g_object_get_data (context, ACTIVE_KEY) != NULL;
++
++  if (composing && !active)
++    g_signal_emit_by_name (context, "preedit-start");
++  else if (!composing && active)
++    g_signal_emit_by_name (context, "preedit-end");
++
++  return TRUE;
++}
++
++void
++ptyxis_macos_preedit_install (void)
++{
++  static gsize installed;
++
++  if (g_once_init_enter (&installed))
++    {
++      /* Signals of a class can be looked up once the class exists. */
++      g_type_class_ref (GTK_TYPE_IM_CONTEXT);
++
++      g_signal_add_emission_hook (g_signal_lookup ("preedit-start", GTK_TYPE_IM_CONTEXT), 0,
++                                  preedit_start_end_hook, GINT_TO_POINTER (TRUE), NULL);
++      g_signal_add_emission_hook (g_signal_lookup ("preedit-end", GTK_TYPE_IM_CONTEXT), 0,
++                                  preedit_start_end_hook, NULL, NULL);
++      g_signal_add_emission_hook (g_signal_lookup ("preedit-changed", GTK_TYPE_IM_CONTEXT), 0,
++                                  preedit_changed_hook, NULL, NULL);
++
++      if (g_type_from_name (QUARTZ_TYPE_NAME) != 0)
++        wrap_quartz_class (g_type_from_name (QUARTZ_TYPE_NAME));
++
++      g_once_init_leave (&installed, 1);
++    }
++}
+--- src/ptyxis-macos-preedit.h.orig
++++ src/ptyxis-macos-preedit.h
+@@ -0,0 +1,28 @@
++/*
++ * ptyxis-macos-preedit.h
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++#pragma once
++
++#include <glib.h>
++
++G_BEGIN_DECLS
++
++void ptyxis_macos_preedit_install (void);
++
++G_END_DECLS

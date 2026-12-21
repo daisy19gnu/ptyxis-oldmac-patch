@@ -1,0 +1,59 @@
+Give the shells the environment from before the OS X 10.11 launcher.
+
+The launcher of the app (oldmac-port/launcher.c) sets
+GSETTINGS_SCHEMA_DIR, XDG_DATA_DIRS and GDK_PIXBUF_MODULE_FILE to the
+app's own schemas, data and image loaders, and the agent passes its
+environment to the shell.  A GLib or GTK program run in the terminal,
+such as one from Homebrew or MacPorts, then read the app's files.  The
+launcher keeps the earlier values as PTYXIS_OLDMAC_SAVED_<name>; the
+agent puts them back before it does anything else.
+
+--- agent/ptyxis-agent.c.orig
++++ agent/ptyxis-agent.c
+@@ -216,6 +216,35 @@
+   return default_rlimit_nofile;
+ }
+ 
++#ifdef __APPLE__
++/* The launcher of the OS X 10.11 app points these into the app for Ptyxis,
++ * and keeps the values from before as PTYXIS_OLDMAC_SAVED_<name>
++ * ("set:<value>" or "unset").  Put them back, so that the shells this agent
++ * starts, and the programs run in them, do not read the app's schemas, data
++ * and image loaders.  The agent itself does not use them. */
++static void
++ptyxis_agent_restore_launcher_env (void)
++{
++  static const char * const names[] = {
++    "GSETTINGS_SCHEMA_DIR", "XDG_DATA_DIRS", "GDK_PIXBUF_MODULE_FILE",
++  };
++
++  for (guint i = 0; i < G_N_ELEMENTS (names); i++)
++    {
++      g_autofree char *key = g_strconcat ("PTYXIS_OLDMAC_SAVED_", names[i], NULL);
++      const char *saved = g_getenv (key);
++
++      if (saved == NULL)
++        continue;
++      if (g_str_has_prefix (saved, "set:"))
++        g_setenv (names[i], saved + 4, TRUE);
++      else
++        g_unsetenv (names[i]);
++      g_unsetenv (key);
++    }
++}
++#endif
++
+ #ifndef DISABLE_AGENT_ENTRY_POINT
+ int
+ main (int   argc,
+@@ -233,6 +262,10 @@
+     { NULL }
+   };
+ 
++#ifdef __APPLE__
++  ptyxis_agent_restore_launcher_env ();
++#endif
++
+   g_set_prgname ("ptyxis-agent");
+   g_set_application_name ("ptyxis-agent");
+ 

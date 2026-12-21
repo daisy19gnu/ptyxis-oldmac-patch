@@ -1,0 +1,191 @@
+BlinkGTK-macOS: gdk/macos で、アプリが [NSApp run] を回すときにも入力を GDK に届ける (G1、2026-12-16)
+
+理由と根拠: docs/design-gtk-macos-embed-patch-20261216.md 1 節・5 節・7 節。
+外側のループが [NSApp run] のとき、AppKit がキューから取ったマウス・キーは -[GdkMacosWindow sendEvent:] に配られるだけで、
+GDK のイベントにならない (GDK が変換するのは poll_func が取ったものだけ。gdkmacoseventsource.c:772-823、gdkmacosdisplay.c:306-336)。
+直し方: -[GdkMacosWindow sendEvent:] で入力のイベントを GDK の待ち行列 (current_events) に入れ、GLib を起こす。
+GDK が自分で [NSApp sendEvent:] に回したもの (GTK が処理しなかったもの、マウスの移動) は、
+_gdk_macos_event_source_send_to_nsapp() で印を付けて、もう一度入れないようにする。
+[NSApp isRunning] が偽 (GTK だけのアプリ。GTK は [NSApp run] を呼ばない) のときは何もしない。
+0001 の後に当てる。
+
+diff -ru a/gdk/macos/GdkMacosWindow.c b/gdk/macos/GdkMacosWindow.c
+--- a/gdk/macos/GdkMacosWindow.c	2026-12-16 17:24:09.672742720 +0900
++++ b/gdk/macos/GdkMacosWindow.c	2026-12-16 17:19:08.814198533 +0900
+@@ -153,9 +153,39 @@
+   inMove = YES;
+ }
+ 
++static gboolean
++is_input_event (NSEventType event_type)
++{
++  switch ((int)event_type)
++    {
++    case NSEventTypeLeftMouseDown:
++    case NSEventTypeLeftMouseUp:
++    case NSEventTypeLeftMouseDragged:
++    case NSEventTypeRightMouseDown:
++    case NSEventTypeRightMouseUp:
++    case NSEventTypeRightMouseDragged:
++    case NSEventTypeOtherMouseDown:
++    case NSEventTypeOtherMouseUp:
++    case NSEventTypeOtherMouseDragged:
++    case NSEventTypeMouseMoved:
++    case NSEventTypeMouseEntered:
++    case NSEventTypeMouseExited:
++    case NSEventTypeScrollWheel:
++    case NSEventTypeMagnify:
++    case NSEventTypeRotate:
++    case NSEventTypeKeyDown:
++    case NSEventTypeKeyUp:
++    case NSEventTypeFlagsChanged:
++      return TRUE;
++    default:
++      return FALSE;
++    }
++}
++
+ -(void)sendEvent:(NSEvent *)event
+ {
+   NSEventType event_type = [event type];
++  gboolean in_manual_move_or_resize = inManualMove || inManualResize || inMove;
+ 
+   switch ((int)event_type)
+     {
+@@ -182,6 +212,15 @@
+       break;
+     }
+ 
++  /* Input that AppKit took from the queue itself (the application runs
++   * [NSApp run]) has to go through GDK, see
++   * _gdk_macos_event_source_queue_external_event().
++   */
++  if (!in_manual_move_or_resize &&
++      is_input_event (event_type) &&
++      _gdk_macos_event_source_queue_external_event (event))
++    return;
++
+   [super sendEvent:event];
+ }
+ 
+diff -ru a/gdk/macos/gdkmacosdisplay-translate.c b/gdk/macos/gdkmacosdisplay-translate.c
+--- a/gdk/macos/gdkmacosdisplay-translate.c	2026-12-16 17:24:09.673012379 +0900
++++ b/gdk/macos/gdkmacosdisplay-translate.c	2026-12-16 17:19:08.814032022 +0900
+@@ -27,6 +27,7 @@
+ 
+ #include "gdkmacosdevice-private.h"
+ #include "gdkmacosdisplay-private.h"
++#include "gdkmacoseventsource-private.h"
+ #include "gdkmacoskeymap-private.h"
+ #include "gdkmacossurface-private.h"
+ #include "gdkmacosseat-private.h"
+@@ -1264,7 +1265,7 @@
+           if (orig_window &&
+               GDK_IS_MACOS_WINDOW (orig_window) &&
+               [(GdkMacosWindow *)orig_window needsMouseDownQuirk])
+-            [NSApp sendEvent:nsevent];
++            _gdk_macos_event_source_send_to_nsapp (nsevent);
+ 
+           [window showAndMakeKey:YES];
+           _gdk_macos_display_clear_sorting (self);
+@@ -1275,7 +1276,7 @@
+       NSWindow *orig_window = [nsevent window];
+ 
+       if (orig_window && GDK_IS_MACOS_WINDOW (orig_window))
+-        [NSApp sendEvent:nsevent];
++        _gdk_macos_event_source_send_to_nsapp (nsevent);
+     }
+ 
+   return fill_event (self, surface, nsevent, x, y, [window isInManualResizeOrMove]);
+diff -ru a/gdk/macos/gdkmacosdisplay.c b/gdk/macos/gdkmacosdisplay.c
+--- a/gdk/macos/gdkmacosdisplay.c	2026-12-16 17:24:09.673046970 +0900
++++ b/gdk/macos/gdkmacosdisplay.c	2026-12-16 17:19:08.814116534 +0900
+@@ -328,7 +328,7 @@
+         }
+       else
+         {
+-          [NSApp sendEvent:nsevent];
++          _gdk_macos_event_source_send_to_nsapp (nsevent);
+           [nsevent release];
+         }
+     }
+diff -ru a/gdk/macos/gdkmacoseventsource-private.h b/gdk/macos/gdkmacoseventsource-private.h
+--- a/gdk/macos/gdkmacoseventsource-private.h	2026-12-16 17:24:09.673161885 +0900
++++ b/gdk/macos/gdkmacoseventsource-private.h	2026-12-16 17:19:08.813544052 +0900
+@@ -33,6 +33,8 @@
+ GSource  *_gdk_macos_event_source_new           (GdkMacosDisplay *display);
+ NSEvent  *_gdk_macos_event_source_get_pending   (void);
+ gboolean  _gdk_macos_event_source_check_pending (void);
++void      _gdk_macos_event_source_send_to_nsapp (NSEvent         *event);
++gboolean  _gdk_macos_event_source_queue_external_event (NSEvent *event);
+ 
+ G_END_DECLS
+ 
+diff -ru a/gdk/macos/gdkmacoseventsource.c b/gdk/macos/gdkmacoseventsource.c
+--- a/gdk/macos/gdkmacoseventsource.c	2026-12-16 17:24:09.684502927 +0900
++++ b/gdk/macos/gdkmacoseventsource.c	2026-12-16 17:19:08.813795964 +0900
+@@ -165,6 +165,11 @@
+  */
+ static int getting_events = 0;
+ 
++/* Depth of [NSApp sendEvent:] calls made by GDK itself, see
++ * _gdk_macos_event_source_send_to_nsapp().
++ */
++static int sending_to_nsapp = 0;
++
+ /************************************************************
+  *********              Select Thread               *********
+  ************************************************************/
+@@ -663,6 +668,43 @@
+   g_queue_push_head (current_events, [event retain]);
+ }
+ 
++/* Pass an event GDK has taken from the AppKit queue on to NSApp. Events
++ * sent this way reach -[GdkMacosWindow sendEvent:] and must not be queued
++ * for GDK again (see _gdk_macos_event_source_queue_external_event()).
++ */
++void
++_gdk_macos_event_source_send_to_nsapp (NSEvent *event)
++{
++  sending_to_nsapp++;
++  [NSApp sendEvent:event];
++  sending_to_nsapp--;
++}
++
++/* Called from -[GdkMacosWindow sendEvent:] for input events.
++ *
++ * GDK translates input only from the events poll_func() takes from the
++ * AppKit queue. When the application runs the AppKit event loop itself
++ * ([NSApp run]), AppKit takes the events from the queue and delivers them
++ * with -sendEvent:, so they never become GDK events and input is lost.
++ * Queue such events for GDK and wake up the main context; the event source
++ * translates them on its next dispatch, the same way as events taken by
++ * poll_func().
++ *
++ * Returns TRUE if the event was queued; the caller must not pass it to
++ * AppKit then (GDK does that itself if GTK does not handle it).
++ */
++gboolean
++_gdk_macos_event_source_queue_external_event (NSEvent *event)
++{
++  if (sending_to_nsapp > 0 || getting_events > 0 || ![NSApp isRunning])
++    return FALSE;
++
++  _gdk_macos_event_source_queue_event (event);
++  g_main_context_wakeup (NULL);
++
++  return TRUE;
++}
++
+ static gboolean
+ gdk_macos_event_source_prepare (GSource *source,
+                                 int     *timeout)
+@@ -751,7 +793,7 @@
+         {
+           NSEvent *nsevent = _gdk_macos_display_get_exact_nsevent (event);
+           if (nsevent != NULL)
+-            [NSApp sendEvent: nsevent];
++            _gdk_macos_event_source_send_to_nsapp (nsevent);
+         }
+ 
+       gdk_event_unref (event);
