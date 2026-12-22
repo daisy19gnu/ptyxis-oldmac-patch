@@ -15,6 +15,9 @@
  * Output: one "stage=..." line per step with the measurements, then
  *   PASS/FAIL lines:
  *   - maximized: the NSWindow frame is the screen's visible frame
+ *   - fullscreen: the frame is the screen less its top safe area inset
+ *     (the camera housing; 0 where NSScreen has no safeAreaInsets); the
+ *     height within 1 point, as AppKit drops the inset's fraction
  *   - every step: GTK's surface has the size of the NSWindow content view
  *   - every step: the header bar's top is the top of the drawn window
  *     (surface transform + header y == 0 without shadow, or == the
@@ -22,7 +25,12 @@
  *   - after unmaximize / unfullscreen: the frame of the first step again
  *   - fullscreen: AppKit's own title is not shown together with the
  *     app's header bar (two titles)
- * Exit: 0 all PASS, 1 a FAIL, 3 the steps did not finish (timeout).
+ * Exit: 0 all PASS, 1 a FAIL, 3 a precondition failure: the run stops
+ *   there and gives no result when the steps did not finish (timeout), when a click posted on the
+ *   normal window's header bar does not reach GTK (events are not
+ *   delivered), when a capture of the normal window shows no pixel, or when
+ *   CGWindowListCreateImage cannot be found (looked up at run time: it is
+ *   marked obsolete in newer SDKs).
  * The sizes are sampled every 100 ms; a step is measured when 5 samples
  * in a row are the same (no fixed wait for the animations), and the
  * fullscreen steps only after AppKit has said the change is done. */
@@ -30,6 +38,7 @@
 #include <adwaita.h>
 #include <gdk/macos/gdkmacos.h>
 #include <dlfcn.h>
+#include <math.h>
 
 typedef struct {
   NSRect frame, content, layout, screen, visible;
@@ -41,6 +50,7 @@ typedef struct {
   int maximized, fullscreen;
   int nwindows, header_mapped, clicks;
   int overlay_drawn;  /* another window of the app draws over the top of the screen */
+  double inset_top;   /* the screen's top safe area inset (camera housing) */
 } Sample;
 
 static GtkWindow *win;
@@ -57,22 +67,56 @@ static int via_appkit;
  * steps are measured only after it (GTK changes its state when the
  * animation starts, AppKit ends it later) */
 static int transition_done;
+/* WINSTATE_BREAK=input|capture|capture-api: break one thing on purpose, to
+ * check that the harness then stops with a precondition failure instead of
+ * judging (input: no event is posted; capture: every captured image is
+ * empty; capture-api: the capture function is taken as missing) */
+static const char *break_what;
+#define BROKEN(what) (g_strcmp0 (break_what, what) == 0)
 
 /* Whether a window puts any visible pixel on screen: its own image (just
  * that window, as the window server composes it) has a pixel with alpha
  * above 8/255 */
+typedef CGImageRef (*CreateImageFn) (CGRect, CGWindowListOption, CGWindowID, CGWindowImageOption);
+static CreateImageFn create_image;
+
+static void
+precondition (const char *why)
+{
+  printf ("PRECONDITION %s\nrc=3\n", why);
+  fflush (stdout);
+  exit (3);
+}
+
+/* CGWindowListCreateImage is looked up at run time: newer SDKs mark it
+ * obsolete, so a direct call would not build there */
+static void
+find_capture (void)
+{
+  if (!BROKEN ("capture-api"))
+    create_image = (CreateImageFn)dlsym (RTLD_DEFAULT, "CGWindowListCreateImage");
+  if (create_image == NULL)
+    precondition ("CGWindowListCreateImage is not available: the overlap cannot be measured");
+}
+
+/* 1 / 0, or -1 when the window cannot be captured */
 static int
 window_draws (CGWindowID id)
 {
-  CGImageRef img = CGWindowListCreateImage (CGRectNull, kCGWindowListOptionIncludingWindow, id,
-                                            kCGWindowImageBoundsIgnoreFraming);
+  CGImageRef img = create_image (CGRectNull, kCGWindowListOptionIncludingWindow, id,
+                                 kCGWindowImageBoundsIgnoreFraming);
   if (img == NULL)
-    return 0;
+    return -1;
+  if (BROKEN ("capture"))
+    {
+      CGImageRelease (img);
+      return 0;
+    }
   size_t w = CGImageGetWidth (img), h = CGImageGetHeight (img);
   unsigned char *px = calloc (w * h, 4);
   CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB ();
-  CGContextRef ctx = CGBitmapContextCreate (px, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast);
-  int drawn = 0;
+  CGContextRef ctx = CGBitmapContextCreate (px, w, h, 8, w * 4, cs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+  int drawn = ctx == NULL ? -1 : 0;
   if (ctx != NULL)
     {
       CGContextDrawImage (ctx, CGRectMake (0, 0, w, h), img);
@@ -84,6 +128,17 @@ window_draws (CGWindowID id)
   CGImageRelease (img);
   free (px);
   return drawn;
+}
+
+/* The screen's top safe area inset: macOS 12 and later, 0 before */
+static double
+top_inset (NSScreen *s)
+{
+  SEL sel = NSSelectorFromString (@"safeAreaInsets");
+  if (s == nil || ![s respondsToSelector:sel])
+    return 0;
+  NSEdgeInsets (*get) (id, SEL) = (NSEdgeInsets (*) (id, SEL))[s methodForSelector:sel];
+  return get (s, sel).top;
 }
 
 static NSWindow *
@@ -106,6 +161,7 @@ sample (Sample *m)
   m->layout = [w contentLayoutRect];
   m->screen = [[w screen] frame];
   m->visible = [[w screen] visibleFrame];
+  m->inset_top = top_inset ([w screen]);
   m->style = (unsigned long)[w styleMask];
   m->zoomed = [w isZoomed];
   m->title_visible = [w titleVisibility] == NSWindowTitleVisible;
@@ -128,9 +184,13 @@ sample (Sample *m)
         /* AppKit's title bar window in fullscreen; the transition overlay
          * (level above normal, only during the animation) is not counted */
         if (o != w && [o level] == NSNormalWindowLevel && [o alphaValue] > 0.01
-            && NSIntersectsRect ([o frame], NSMakeRect (0, m->screen.size.height - 80, m->screen.size.width, 80))
-            && window_draws ((CGWindowID)[o windowNumber]))
-          m->overlay_drawn = 1;
+            && NSIntersectsRect ([o frame], NSMakeRect (0, m->screen.size.height - 80, m->screen.size.width, 80)))
+          {
+            int d = window_draws ((CGWindowID)[o windowNumber]);
+            if (d < 0)
+              precondition ("AppKit's other window cannot be captured: the overlap cannot be measured");
+            m->overlay_drawn |= d;
+          }
       }
   m->header_mapped = gtk_widget_get_mapped (header);
   m->clicks = header_clicks;
@@ -158,10 +218,10 @@ static void
 report (const char *name, const Sample *m)
 {
   printf ("stage=%s gtk(max=%d fs=%d) frame=%d,%d %dx%d content=%d,%d %dx%d layout=%d,%d %dx%d "
-          "screen=%d,%d %dx%d visible=%d,%d %dx%d style=0x%lx zoomed=%d title_visible=%d transparent=%d buttons=%d clicks=%d "
+          "screen=%d,%d %dx%d inset_top=%g visible=%d,%d %dx%d style=0x%lx zoomed=%d title_visible=%d transparent=%d buttons=%d clicks=%d "
           "surface=%dx%d window=%dx%d transform=%g,%g header=%g,%g %gx%g mapped=%d body=%g,%g %gx%g windows=%d\n",
           name, m->maximized, m->fullscreen, R (m->frame), R (m->content), R (m->layout),
-          R (m->screen), R (m->visible), m->style, m->zoomed, m->title_visible, m->transparent, m->buttons_visible, m->clicks,
+          R (m->screen), m->inset_top, R (m->visible), m->style, m->zoomed, m->title_visible, m->transparent, m->buttons_visible, m->clicks,
           m->surf_w, m->surf_h, m->win_w, m->win_h, m->tx, m->ty,
           m->header.origin.x, m->header.origin.y, m->header.size.width, m->header.size.height, m->header_mapped,
           m->body.origin.x, m->body.origin.y, m->body.size.width, m->body.size.height, m->nwindows);
@@ -172,6 +232,8 @@ report (const char *name, const Sample *m)
 static void
 move_pointer (CGPoint p)
 {
+  if (BROKEN ("input"))
+    return;
   CGWarpMouseCursorPosition (p);
   CGEventRef e = CGEventCreateMouseEvent (NULL, kCGEventMouseMoved, p, kCGMouseButtonLeft);
   CGEventPost (kCGHIDEventTap, e);
@@ -181,6 +243,8 @@ move_pointer (CGPoint p)
 static void
 click_at (CGPoint p)
 {
+  if (BROKEN ("input"))
+    return;
   move_pointer (p);
   for (int i = 0; i < 2; i++)
     {
@@ -316,14 +380,19 @@ judge (const char *name, const Sample *m)
     expect_that (m->maximized && NSEqualRects (m->frame, m->visible), "the frame is the screen's visible frame", name);
   if (step >= 3 && step <= 5)
     {
-      expect_that (m->fullscreen && NSEqualRects (m->frame, m->screen), "the frame is the whole screen", name);
+      /* AppKit drops the fraction of the inset (seen on macOS 27.3:
+       * screen height 1107, inset 33.5, frame height 1073): the height may
+       * differ by less than 1 point, the rest must be exact */
+      double want_h = m->screen.size.height - m->inset_top;
+      expect_that (m->fullscreen && NSEqualPoints (m->frame.origin, m->screen.origin)
+                   && m->frame.size.width == m->screen.size.width
+                   && fabs (m->frame.size.height - want_h) < 1,
+                   "the frame is the whole screen (less the top safe area inset)", name);
       expect_that (!(m->title_visible && gtk_widget_get_mapped (header)),
              "AppKit's title is not shown together with the header bar", name);
       expect_that (!(m->buttons_visible && gtk_widget_get_mapped (header)),
              "AppKit's window buttons are not shown over the header bar", name);
     }
-  if (step == 2)
-    expect_that (header_clicks > 0, "a click on the header bar of the normal window reaches GTK (control)", name);
   if (step == 3)
     clicks_before_fullscreen = header_clicks;
   if (step == 4 || step == 5)
@@ -344,11 +413,15 @@ poll_cb (gpointer data)
 {
   static int control_wait = -1;
   /* After the control click of the first step: go on once it has reached
-   * GTK, or after 2 s (step 2 then reports it) */
+   * GTK; after 2 s without it, stop (precondition failure) */
   if (control_wait >= 0)
     {
       if (header_clicks == 0 && ++control_wait < 20)
         return G_SOURCE_CONTINUE;
+      if (header_clicks == 0)
+        precondition ("a click posted on the header bar of the normal window did not reach GTK in 2 s: "
+                      "events are not delivered (the clicks in fullscreen cannot be judged)");
+      printf ("control: the click on the normal window's header bar reached GTK\n");
       control_wait = -1;
       poll_id = 0;
       g_idle_add (next_step, NULL);
@@ -381,6 +454,13 @@ poll_cb (gpointer data)
   if (step == 0)
     {
       first = m;
+      /* The control for the capture: the normal window must show pixels */
+      int d = window_draws ((CGWindowID)[nswindow () windowNumber]);
+      if (d != 1)
+        precondition (d < 0 ? "the normal window cannot be captured: the overlap cannot be measured"
+                            : "a capture of the normal window shows no pixel (screen recording not allowed?): "
+                              "the overlap cannot be measured");
+      printf ("control: a capture of the normal window shows pixels\n");
       watch_header ();
       watch_fullscreen_notes ();
       /* The control for the click in fullscreen: a click on the header bar
@@ -486,6 +566,8 @@ main (int argc, char **argv)
 {
   outdir = argc > 1 ? argv[1] : "/tmp";
   via_appkit = g_strcmp0 (g_getenv ("WINSTATE_VIA"), "appkit") == 0;
+  break_what = g_getenv ("WINSTATE_BREAK");
+  find_capture ();
   printf ("steps through %s\n", via_appkit ? "AppKit" : "GTK");
   AdwApplication *app = adw_application_new ("local.oldmac.WinstateHarness", G_APPLICATION_NON_UNIQUE);
   g_signal_connect (app, "activate", G_CALLBACK (activate), NULL);
@@ -551,6 +633,8 @@ winstate_inject (void)
   outdir = g_getenv ("WINSTATE_OUT") ? g_getenv ("WINSTATE_OUT") : "/tmp";
   setvbuf (stdout, NULL, _IOLBF, 0);
   via_appkit = g_strcmp0 (g_getenv ("WINSTATE_VIA"), "appkit") == 0;
+  break_what = g_getenv ("WINSTATE_BREAK");
+  find_capture ();
   printf ("steps through %s\n", via_appkit ? "AppKit" : "GTK");
   g_timeout_add (100, wait_window, NULL);
 }

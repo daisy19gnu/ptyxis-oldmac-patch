@@ -16,6 +16,8 @@
 #   its output and exit code).  The PNGs of each step are kept in
 #   tests/out/winstate-<run>/.
 #   WINSTATE_RUNS="a b"  run only these (harness harness-appkit ptyxis ptyxis-appkit)
+#   WINSTATE_BREAK=input|capture|capture-api  break one thing on purpose
+#                     (each run must then stop with a precondition failure)
 #   WINSTATE_VIEWS=1  also print the views of AppKit's other windows (all runs)
 #   OLDMAC_PREFIXES  pkg-config directories (default: ~/OldMac-Ptyxis/oldmac/prefix
 #                    and ~/oldmac-build/prefix)
@@ -57,13 +59,13 @@ for run in ${WINSTATE_RUNS:-$runs}; do
 	case $run in *-appkit) via=appkit ;; *) via=gtk ;; esac
 	case $run in
 	harness*) open -W -n "$A" --args "$W/$run.log" "$W/env-exec" "WINSTATE_VIA=$via" \
-		${WINSTATE_VIEWS:+WINSTATE_VIEWS=1} -- \
+		${WINSTATE_VIEWS:+WINSTATE_VIEWS=1} ${WINSTATE_BREAK:+WINSTATE_BREAK=$WINSTATE_BREAK} -- \
 		"$W/winstate-harness" "$O" || precond "open failed ($run)" ;;
 	ptyxis*) open -W -n "$A" --args "$W/$run.log" "$W/env-exec" "DYLD_INSERT_LIBRARIES=$W/winstate-inject.dylib" \
-		"WINSTATE_OUT=$O" "WINSTATE_VIA=$via" GSETTINGS_BACKEND=memory ${WINSTATE_VIEWS:+WINSTATE_VIEWS=1} -- "$PTYXIS_APP/Contents/MacOS/ptyxis" || precond "open failed ($run)" ;;
+		"WINSTATE_OUT=$O" "WINSTATE_VIA=$via" GSETTINGS_BACKEND=memory ${WINSTATE_VIEWS:+WINSTATE_VIEWS=1} ${WINSTATE_BREAK:+WINSTATE_BREAK=$WINSTATE_BREAK} -- "$PTYXIS_APP/Contents/MacOS/ptyxis" || precond "open failed ($run)" ;;
 	esac
 	echo "  === $run ==="
-	grep -E '^(steps|transient|note |  +view |  nswindow|stage=|PASS|FAIL|NOTE|PRECONDITION|found|rc=)' "$W/$run.log" | sed 's/^/    /'
+	grep -E '^(steps|control|transient|note |  +view |  nswindow|stage=|PASS|FAIL|NOTE|PRECONDITION|found|rc=)' "$W/$run.log" | sed 's/^/    /'
 	r=$(sed -n 's/^rc=//p' "$W/$run.log" 2>/dev/null | head -1)
 	case "$run:$r" in
 	harness*:1) pass "$run (control, GTK only) fails as expected: the checks detect the problem" ;;

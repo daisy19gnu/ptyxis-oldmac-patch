@@ -145,7 +145,7 @@ GUI を使う検査は、Mac にログインし、画面がロックされてい
 | `check-icons.sh <.app> <Ptyxis のソース>` | Ptyxis が使うアイコンがすべて見つかる |
 | `check-translations.sh <.app>` | Ptyxis の文字がシステムの言語 (日本語) で出る |
 | `check-preedit.sh` | 日本語入力の変換中の表示 (macOS 版の検査をそのまま、x86_64 向けに 1 か所直して使う) |
-| `check-window-states.sh [<.app>]` | 最大化とフルスクリーンで、ウィンドウの大きさが画面と合い、タイトルが 1 つだけ出て、ヘッダーバーのクリックが届く。GTK だけの見本 (直していない状態) が FAIL することも確かめる |
+| `check-window-states.sh [<.app>]` | 最大化とフルスクリーンで、ウィンドウの大きさが画面と合い、タイトルが 1 つだけ出て、ヘッダーバーのクリックが届く。GTK だけの見本 (直していない状態) が FAIL することも確かめる。クリックが届かない、または撮影できないときは、合否を出さずに終了コード 3 で止まる |
 | `check-vte-cross.sh <VTE>` | クロスビルドした VTE で端末が動く |
 | `check-build-paths.sh <フォルダ>` | ビルド機のホームフォルダへのパス (アカウント名を含む) がどのファイルにも無い。make-app.sh と check-dmg.sh がこれを使う |
 | `check-private.sh` | 機械の名前や個人のパスが repo に入っていない (Linux で。機械の名前の一覧は repo に置かず、`~/.config/ptyxis-oldmac/private-hosts` か `PRIVATE_HOSTS_FILE` から読む。一覧が無ければ前提条件エラー) |
