@@ -26,7 +26,8 @@ GTK4 を macOS で使うプロジェクト (BlinkGTK-macOS、BlinkGTK-OldMac、m
 ## 原因
 
 GTK の `-[GdkMacosWindow updateToolbarAppearence]`
-(gtk-4.24.2 の gdk/macos/GdkMacosWindow.c:820-853):
+(素の gtk-4.24.2 の tarball の gdk/macos/GdkMacosWindow.c:781-814。行番号はツリーで変わる。
+oldmac-build のパッチを当てたツリーでは :820-853):
 
 ```objc
 BOOL is_fullscreen = (style_mask & NSWindowStyleMaskFullScreen) != 0;
@@ -37,8 +38,9 @@ BOOL is_csd = !is_fullscreen && (style_mask & NSWindowStyleMaskFullSizeContentVi
 ```
 
 フルスクリーンでは `is_csd` が偽になるので、クライアント側で枠を描くウィンドウにも AppKit のタイトルを出し、
-不透明にし、ボタンを出す。この関数は DidEnter/DidExitFullScreen の通知のとき (同:728・743) などに呼ばれる。
-遷移中 (`inFullscreenTransition`) は何もしない (同:830)。
+不透明にし、ボタンを出す。この関数は windowDidEnterFullScreen: (同:689)・windowDidExitFullScreen: (同:704)、
+setDecorated: (同:751)・setShowStandardWindowButtons: (同:771) から呼ばれる。
+遷移中 (`inFullscreenTransition`) は何もしない (同:791)。行番号は 2026-12-22 に素の tarball で確かめた。
 
 ## 直し方 (OldMac-Ptyxis r2)
 
