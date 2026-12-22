@@ -14,7 +14,7 @@ Ptyxis は GTK4/libadwaita ベースの GNOME ターミナルエミュレータ�
 | 項目 | バージョン |
 |------|-----------|
 | Ptyxis | **50.1** (`oldmac-port/VERSION`) |
-| パッチリビジョン | r1 (`oldmac-port/REVISION`) |
+| パッチリビジョン | r2 (`oldmac-port/REVISION`) |
 | 確認した Mac | MacBookAir4,1 (Intel HD Graphics 3000)、OS X 10.11.6 |
 | Mac のコンパイラ | Xcode 8.2 (Apple LLVM 8.0.0) |
 | クロスビルドのコンパイラ | VTE は clang 23.1.8 (Fedora、meson のログで確認)。libc++ は 2026-12-20 に LLVM 23.1.6 のソースから作った物 |
@@ -77,7 +77,7 @@ GTK・GLib などは、OS X 10.11 向けに GTK4 一式をソースからビル�
 ├── sources.tsv            # この repo で足したソースの URL と SHA-256
 ├── oldmac-port/
 │   ├── VERSION、REVISION  # 上流の版とパッチリビジョン。スクリプトはここから読む
-│   ├── patches/           # Ptyxis へのパッチ (27 種、docs/patch-table.md)
+│   ├── patches/           # Ptyxis へのパッチ (30 種、docs/patch-table.md)
 │   ├── build-on-mac.sh    # Mac で: パッチを当てて meson でビルド
 │   ├── make-app.sh        # Mac で: ライブラリをすべて入れた Ptyxis.app を作る
 │   ├── list-packages.sh   # .app に入った物のパッケージの一覧 (分からない物があれば止める)
@@ -97,8 +97,8 @@ GTK・GLib などは、OS X 10.11 向けに GTK4 一式をソースからビル�
 
 ## パッチ
 
-`oldmac-port/patches/` の 27 種は、macOS 版のパッチ 23 種 (macOS-Ptyxis a98fe9f の物をそのまま) と、
-10.11 のために足した 4 種です。1 件ずつの説明は `docs/patch-table.md` にあります。
+`oldmac-port/patches/` の 30 種は、macOS 版のパッチ 23 種 (macOS-Ptyxis a98fe9f の物をそのまま) と、
+10.11 のために足した 7 種です。1 件ずつの説明は `docs/patch-table.md` にあります。
 
 | 足したパッチ | 内容 |
 |-------------|------|
@@ -106,6 +106,9 @@ GTK・GLib などは、OS X 10.11 向けに GTK4 一式をソースからビル�
 | patch-agent_ptyxis-run-context_c-iutf8-oldmac | シェルを起動する前に、子の側で端末に IUTF8 を設定する (10.11 では master 側で termios を設定すると、まだ読んでいない子の出力が消える) |
 | patch-src_main_c-oldmac-locale | Finder から起動したとき、システムの言語の設定から LANG を決める |
 | patch-src_meson_build-oldmac-locale | 上のために CoreFoundation をリンクする |
+| patch-src_ptyxis-macos-fullscreen_c | フルスクリーンで、AppKit のタイトルバー (タイトルと 3 つのボタン) が Ptyxis のヘッダーバーに重なって出ないようにする (r2) |
+| patch-src_ptyxis-application_c-macos-fullscreen | 上の処理を起動時に組み込む (r2) |
+| patch-src_meson_build-z-macos-fullscreen | 上のファイルをビルドに加える (r2) |
 
 ## ビルド
 
@@ -142,6 +145,7 @@ GUI を使う検査は、Mac にログインし、画面がロックされてい
 | `check-icons.sh <.app> <Ptyxis のソース>` | Ptyxis が使うアイコンがすべて見つかる |
 | `check-translations.sh <.app>` | Ptyxis の文字がシステムの言語 (日本語) で出る |
 | `check-preedit.sh` | 日本語入力の変換中の表示 (macOS 版の検査をそのまま、x86_64 向けに 1 か所直して使う) |
+| `check-window-states.sh [<.app>]` | 最大化とフルスクリーンで、ウィンドウの大きさが画面と合い、タイトルが 1 つだけ出て、ヘッダーバーのクリックが届く。GTK だけの見本 (直していない状態) が FAIL することも確かめる |
 | `check-vte-cross.sh <VTE>` | クロスビルドした VTE で端末が動く |
 | `check-build-paths.sh <フォルダ>` | ビルド機のホームフォルダへのパス (アカウント名を含む) がどのファイルにも無い。make-app.sh と check-dmg.sh がこれを使う |
 | `check-private.sh` | 機械の名前や個人のパスが repo に入っていない (Linux で。機械の名前の一覧は repo に置かず、`~/.config/ptyxis-oldmac/private-hosts` か `PRIVATE_HOSTS_FILE` から読む。一覧が無ければ前提条件エラー) |
@@ -153,7 +157,7 @@ GUI を使う検査は、Mac にログインし、画面がロックされてい
 
 ## 動作確認状況 (2026-12-22、MacBookAir4,1、OS X 10.11.6)
 
-`dist/Ptyxis-50.1-r1-x86_64-10.11.dmg` で、上の検査はすべて PASS しました。
+`dist/Ptyxis-50.1-r2-x86_64-10.11.dmg` で、上の検査はすべて PASS しました。
 
 - マウントした .dmg から、また `~/アプリ/My Apps/` へコピーして起動でき、読み込むライブラリ 33 個はすべて .app の中の物
 - ウィンドウ、新しいタブとメニューのアイコン、日本語のタイトルを、スクリーンショットで確かめた
@@ -168,6 +172,8 @@ GUI を使う検査は、Mac にログインし、画面がロックされてい
   ほかの 3 つはビルド時に決まった場所 (.app では、どこにも無い `/var/empty` の下のパスに置き換えています) で翻訳を探すため、.app の中の翻訳を読みません。Ptyxis の文字は翻訳されます。
 - まれに、シェルが起動した直後の 1 秒ほど、端末の大きさが 0 と見えることがあります (2026-12-22 の測定で約 45 回に 1 回)。
   10.11 では、pty の slave が開かれる前に設定した大きさが失われるためです。見えた 1 回では、次の 1 秒から正しい大きさでした。
+- フルスクリーンでポインタを画面の上端に置くと、macOS のメニューバー (高さ 22 ピクセル) が
+  ヘッダーバーの上部に重なります。macOS のフルスクリーンの動作で、ポインタを下へ動かすとメニューバーは消えます。
 - .dmg は署名していません。初回は Control キーを押しながらクリックして「開く」を選びます。
 
 ## ライセンス

@@ -1,0 +1,30 @@
+Install the fullscreen title bar fix at startup (macOS only).
+
+See patch-src_ptyxis-macos-fullscreen_c.
+
+--- src/ptyxis-application.c.orig
++++ src/ptyxis-application.c
+@@ -36,6 +36,10 @@
+ #include "ptyxis-util.h"
+ #include "ptyxis-window.h"
+ 
++#ifdef __APPLE__
++# include "ptyxis-macos-fullscreen.h"
++#endif
++
+ #define PORTAL_BUS_NAME "org.freedesktop.portal.Desktop"
+ #define PORTAL_OBJECT_PATH "/org/freedesktop/portal/desktop"
+ #define PORTAL_SETTINGS_INTERFACE "org.freedesktop.portal.Settings"
+@@ -968,6 +972,12 @@
+                                          "window.minimize",
+                                          (const char * const[]) { "<Meta>m", NULL });
+ 
++#ifdef __APPLE__
++  /* In fullscreen, keep AppKit's own title bar out of the way of the
++   * header bar (ptyxis-macos-fullscreen.c) */
++  ptyxis_macos_fullscreen_init ();
++#endif
++
+   if (self->xdg_terminals_list_monitor != NULL)
+     {
+       g_signal_connect_object (self->xdg_terminals_list_monitor,

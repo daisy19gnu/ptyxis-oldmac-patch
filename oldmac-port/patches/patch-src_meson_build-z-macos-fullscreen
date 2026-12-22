@@ -1,0 +1,22 @@
+Build src/ptyxis-macos-fullscreen.c on macOS.
+
+See patch-src_ptyxis-macos-fullscreen_c.
+
+--- src/meson.build.orig
++++ src/meson.build
+@@ -99,12 +99,14 @@
+ # ptyxis-macos-pty-size.c sets the terminal size again when VTE has read
+ # 0 columns from the pty.  ptyxis-macos-relocate.c finds the agent and the
+ # translations relative to the program, for Ptyxis.app in any folder.
++# ptyxis-macos-fullscreen.c keeps AppKit's title bar empty over the header
++# bar in fullscreen.
+ if host_machine.system() == 'darwin'
+   ptyxis_deps += [cc.find_library('objc')]
+   # main.c sets LANG from the user's language and region (CoreFoundation)
+   ptyxis_deps += [dependency('appleframeworks', modules: ['CoreFoundation'])]
+   ptyxis_sources += ['ptyxis-macos-preedit.c', 'ptyxis-macos-pty-size.c',
+-                     'ptyxis-macos-relocate.c']
++                     'ptyxis-macos-relocate.c', 'ptyxis-macos-fullscreen.c']
+ endif
+ 
+ ptyxis_c_args = [

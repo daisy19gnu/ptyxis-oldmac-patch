@@ -3,7 +3,7 @@
 macOS 版 (ptyxis-macos-patch) の 23 種を出発点にし、OS X 10.11 で使えるかを 1 つずつ判断した。
 macOS 版の Homebrew や Apple Silicon の前提は、パッチではなく、アプリを作るスクリプト
 (ランチャー、make-app.sh) の側にある。そのため、23 種のパッチ自体はすべてそのまま使える。
-10.11 で起きる問題のためのパッチ (4 種) は、この表の後に分けて書く。
+10.11 で起きる問題のためのパッチ (7 種) は、この表の後に分けて書く。
 
 判断の根拠は、各パッチの内容と、10.11.6 の Mac での実際のビルドと実行の結果。
 
@@ -37,7 +37,7 @@ macOS 版の Homebrew や Apple Silicon の前提は、パッチではなく、�
 
 「使わない」に分けたものは無い。
 
-## 10.11 のために足したもの (4 種)
+## 10.11 のために足したもの (7 種)
 
 | パッチ | 内容と根拠 |
 |--------|------------|
@@ -45,6 +45,9 @@ macOS 版の Homebrew や Apple Silicon の前提は、パッチではなく、�
 | patch-agent_ptyxis-run-context_c-iutf8-oldmac | agent がシェルを起動する前に、端末に IUTF8 を設定する。10.11 では、擬似端末の親の側で tcsetattr() を呼ぶと、子が書いてまだ読まれていない出力が捨てられる (値を変えなくても起きる)。VTE は端末を受け取ったときに IUTF8 が無ければ親の側から設定するので、シェルのプロンプトが消えることがある。先に子の側で設定しておけば、VTE は tcsetattr() を呼ばない。VTE の側にも同じ理由のパッチがある (oldmac/patches/vte-0.84.3/0001)。tests/check-session.sh の IUTF8 の項目で確かめる (パッチ無しで -iutf8、ありで iutf8。2026-12-20) |
 | patch-src_main_c-oldmac-locale | Finder や Dock から起動すると LANG・LC_ALL・LC_CTYPE が無く、シェルが "C" ロケール (US-ASCII) で動き、日本語のファイル名が ? になる。3 つとも無いときは、利用者の言語と地域から <言語>_<地域>.UTF-8 を LANG に設定する (Terminal.app と同じ)。そのロケールが OS に無ければ LC_CTYPE=UTF-8 にする。tests/check-session.sh の文字コードの項目で確かめる (パッチ無しで US-ASCII、ありで UTF-8、LANG=ja_JP.UTF-8。2026-12-20) |
 | patch-src_meson_build-oldmac-locale | 上のロケールの処理のため、macOS のときに CoreFoundation をリンクする |
+| patch-src_ptyxis-macos-fullscreen_c | GTK の macOS のバックエンド (gdk/macos/GdkMacosWindow.c の updateToolbarAppearence) は、フルスクリーンのとき、クライアント側で枠を描くウィンドウにも AppKit のタイトルバーを出す (タイトルを表示し、不透明にし、3 つのボタンを出す)。フルスクリーンでは AppKit がタイトルバーを別のウィンドウ (NSToolbarFullScreenWindow) に移し、ポインタが画面の上端に来るとヘッダーバーの上 (上から 22〜60 ピクセル) に滑り込ませる。そのためタイトルが 2 つ見え、ヘッダーバーが下にずれて見え、そこへのクリックは GTK に届かない。updateToolbarAppearence を method_setImplementation で包み、GTK の処理の後で、フルスクリーンのときだけタイトルを隠し、透明にし、ボタンを隠す。タイトルバーのウィンドウは、中身のビュー (contentView) を隠し、クリックを通す。AppKit は滑り込ませるたびに中身を出し直すので、そのウィンドウが動くたび (NSWindowDidMoveNotification) にもう一度隠す。10.11 では、ウィンドウの alphaValue を 0 にしても 1 に戻され、タイトルバーの入れ物 (NSTitlebarContainerView) を隠しても灰色が残った (2026-12-22、tests/check-window-states.sh の画素の検査)。tests/check-window-states.sh で確かめる (GTK だけの見本でタイトル・ボタン・重なり・クリックの項目が FAIL、パッチを当てた Ptyxis で PASS。r1 の Ptyxis では、重なりの項目を足す前の測定でタイトル・ボタン・クリックの項目が FAIL。2026-12-22)。最大化は、パッチ無しでも大きさが visibleFrame と合っていた |
+| patch-src_ptyxis-application_c-macos-fullscreen | 起動時 (startup) に上の処理を組み込む。macOS のときだけ |
+| patch-src_meson_build-z-macos-fullscreen | 上のファイルを macOS のときのソースに加える。名前の z は、meson.build に当たるほかのパッチの後に当てるため |
 
 パッチは名前の順に当てる。新しいパッチは、その前に当たるパッチを当てた状態のファイルとの `diff -u` で作った。
 

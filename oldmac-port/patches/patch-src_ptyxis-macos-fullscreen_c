@@ -1,0 +1,221 @@
+Add src/ptyxis-macos-fullscreen.c and its header (macOS only).
+
+In fullscreen GTK shows AppKit's own title bar (title, opaque, the three
+buttons) for a window with client-side decorations. When the pointer
+reaches the top of the screen AppKit slides it in over the header bar:
+the title shows twice, the header bar looks moved down and clicks on it
+are taken by the title bar. While in fullscreen, keep the title bar
+empty, hide what the window AppKit moves it to shows (again each time
+AppKit slides it in) and let clicks through it.
+
+--- src/ptyxis-macos-fullscreen.c.orig
++++ src/ptyxis-macos-fullscreen.c
+@@ -0,0 +1,188 @@
++/*
++ * ptyxis-macos-fullscreen.c
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++/* In fullscreen, GTK's macOS backend turns a window with client-side
++ * decorations into one with AppKit's own title bar: -[GdkMacosWindow
++ * updateToolbarAppearence] shows the window title, makes the title bar
++ * opaque and shows the close/minimize/zoom buttons (gdk/macos/
++ * GdkMacosWindow.c, GTK 4.24).  When the pointer reaches the top of the
++ * screen AppKit slides that title bar in below the menu bar, in a window
++ * of its own, over Ptyxis's header bar: the title shows twice, the header
++ * bar looks moved down, and clicks on it go to AppKit's title bar.
++ *
++ * Ptyxis draws its own header bar, which in fullscreen has a button to
++ * leave fullscreen.  Keep AppKit's title bar empty there: after GTK has
++ * updated the window, hide the title, keep the title bar transparent,
++ * hide the three buttons, and hide what the window AppKit moves the title
++ * bar to shows and let clicks through it.  AppKit shows that window's
++ * content again each time it slides it in, so this is done again whenever
++ * it moves (NSWindowDidMoveNotification).  Outside fullscreen nothing is changed.
++ *
++ * GTK calls the method when the fullscreen change is done and whenever
++ * the window buttons are shown or hidden, so wrapping it covers every
++ * way into fullscreen (the green button, the menu, the shortcut).  If GTK
++ * renames the method the wrapper is not installed and GTK's behavior
++ * stays as it is.
++ */
++
++#include <glib.h>
++#include <objc/message.h>
++#include <objc/runtime.h>
++
++#include "ptyxis-macos-fullscreen.h"
++
++/* AppKit values (NSWindow.h) */
++#define STYLE_FULLSCREEN         (1UL << 14) /* NSWindowStyleMaskFullScreen */
++#define STYLE_FULL_SIZE_CONTENT  (1UL << 15) /* NSWindowStyleMaskFullSizeContentView */
++#define TITLE_HIDDEN             1           /* NSWindowTitleHidden */
++
++static void (*gtk_update_toolbar) (id self, SEL cmd);
++
++static id
++send_id (id obj, const char *sel)
++{
++  return ((id (*) (id, SEL)) objc_msgSend) (obj, sel_registerName (sel));
++}
++
++/* Make AppKit's title bar window draw nothing and let clicks through to
++ * the header bar under it.  Hiding its content view is what works on
++ * OS X 10.11 (measured with tests/check-window-states.sh): the window
++ * keeps its alpha at 1 whatever it is set to, and hiding the title bar
++ * container inside it leaves the gray. */
++static void
++hide_title_window (id title_window)
++{
++  id content = send_id (title_window, "contentView");
++  if (content != nil)
++    ((void (*) (id, SEL, BOOL)) objc_msgSend) (content, sel_registerName ("setHidden:"), YES);
++  ((void (*) (id, SEL, BOOL)) objc_msgSend) (title_window, sel_registerName ("setIgnoresMouseEvents:"), YES);
++}
++
++static gboolean
++is_fullscreen_csd (id window)
++{
++  unsigned long style = ((unsigned long (*) (id, SEL)) objc_msgSend) (window, sel_registerName ("styleMask"));
++  return (style & STYLE_FULLSCREEN) != 0 && (style & STYLE_FULL_SIZE_CONTENT) != 0;
++}
++
++/* The window that holds the title bar of a GTK window, when it is not the
++ * GTK window itself (in fullscreen) */
++static id
++title_window_of (id window)
++{
++  id close_button = ((id (*) (id, SEL, long)) objc_msgSend) (window, sel_registerName ("standardWindowButton:"), 0);
++  id title_window = close_button != nil ? send_id (close_button, "window") : nil;
++  return title_window != window ? title_window : nil;
++}
++
++/* NSWindowDidMoveNotification of any window of the application: AppKit
++ * shows the title bar window again each time it slides it in, so hide it
++ * again each time it moves.  Only the title bar windows of GTK windows in
++ * fullscreen with client-side decorations are touched. */
++static void
++window_moved (id self, SEL cmd, id note)
++{
++  id moved = send_id (note, "object");
++  id windows = send_id (send_id ((id) objc_getClass ("NSApplication"), "sharedApplication"), "windows");
++  unsigned long n = ((unsigned long (*) (id, SEL)) objc_msgSend) (windows, sel_registerName ("count"));
++  Class gdk_window = objc_getClass ("GdkMacosWindow");
++
++  if (moved == nil || gdk_window == Nil
++      || ((BOOL (*) (id, SEL, Class)) objc_msgSend) (moved, sel_registerName ("isKindOfClass:"), gdk_window))
++    return;
++
++  for (unsigned long i = 0; i < n; i++)
++    {
++      id w = ((id (*) (id, SEL, unsigned long)) objc_msgSend) (windows, sel_registerName ("objectAtIndex:"), i);
++      if (((BOOL (*) (id, SEL, Class)) objc_msgSend) (w, sel_registerName ("isKindOfClass:"), gdk_window)
++          && is_fullscreen_csd (w) && title_window_of (w) == moved)
++        {
++          hide_title_window (moved);
++          return;
++        }
++    }
++}
++
++static void
++ptyxis_update_toolbar (id self, SEL cmd)
++{
++  id title_window;
++
++  gtk_update_toolbar (self, cmd);
++
++  /* GTK leaves the window alone during the animation; so do we */
++  if (((BOOL (*) (id, SEL)) objc_msgSend) (self, sel_registerName ("inFullscreenTransition")))
++    return;
++
++  if (!is_fullscreen_csd (self))
++    return;
++
++  ((void (*) (id, SEL, long)) objc_msgSend) (self, sel_registerName ("setTitleVisibility:"), TITLE_HIDDEN);
++  ((void (*) (id, SEL, BOOL)) objc_msgSend) (self, sel_registerName ("setTitlebarAppearsTransparent:"), YES);
++  for (long kind = 0; kind < 3; kind++) /* close, minimize, zoom */
++    {
++      id button = ((id (*) (id, SEL, long)) objc_msgSend) (self, sel_registerName ("standardWindowButton:"), kind);
++      if (button != nil)
++        ((void (*) (id, SEL, BOOL)) objc_msgSend) (button, sel_registerName ("setHidden:"), YES);
++    }
++
++  /* In fullscreen the title bar lives in a window of its own, which
++   * AppKit slides in below the menu bar when the pointer reaches the top
++   * of the screen.  Even empty it draws the title bar's gray over the
++   * header bar. */
++  if ((title_window = title_window_of (self)) != nil)
++    hide_title_window (title_window);
++}
++
++void
++ptyxis_macos_fullscreen_init (void)
++{
++  Class cls = objc_getClass ("GdkMacosWindow");
++  SEL sel = sel_registerName ("updateToolbarAppearence");
++  Method method;
++
++  if (gtk_update_toolbar != NULL)
++    return;
++
++  if (cls == Nil || (method = class_getInstanceMethod (cls, sel)) == NULL)
++    {
++      g_debug ("GdkMacosWindow has no updateToolbarAppearence; fullscreen title bar left to GTK");
++      return;
++    }
++
++  /* Receive NSWindowDidMoveNotification of every window (window_moved) */
++  {
++    Class cls_obs = objc_allocateClassPair (objc_getClass ("NSObject"), "PtyxisFullscreenTitleObserver", 0);
++    if (cls_obs != Nil)
++      {
++        id observer;
++        id name = ((id (*) (id, SEL, const char *)) objc_msgSend) ((id) objc_getClass ("NSString"),
++                                                                 sel_registerName ("stringWithUTF8String:"),
++                                                                 "NSWindowDidMoveNotification");
++        class_addMethod (cls_obs, sel_registerName ("windowMoved:"), (IMP) window_moved, "v@:@");
++        objc_registerClassPair (cls_obs);
++        observer = send_id (send_id ((id) cls_obs, "alloc"), "init");
++        ((void (*) (id, SEL, id, SEL, id, id)) objc_msgSend) (send_id ((id) objc_getClass ("NSNotificationCenter"), "defaultCenter"),
++                                                              sel_registerName ("addObserver:selector:name:object:"),
++                                                              observer, sel_registerName ("windowMoved:"), name, nil);
++      }
++  }
++
++  gtk_update_toolbar = (void (*) (id, SEL)) method_setImplementation (method, (IMP) ptyxis_update_toolbar);
++}
+--- src/ptyxis-macos-fullscreen.h.orig
++++ src/ptyxis-macos-fullscreen.h
+@@ -0,0 +1,17 @@
++/*
++ * ptyxis-macos-fullscreen.h
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++#pragma once
++
++#include <glib.h>
++
++G_BEGIN_DECLS
++
++/* Keep AppKit's own title bar empty over Ptyxis's header bar in fullscreen
++ * (macOS only; see ptyxis-macos-fullscreen.c) */
++void ptyxis_macos_fullscreen_init (void);
++
++G_END_DECLS
