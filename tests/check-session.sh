@@ -2,7 +2,7 @@
 # check-session.sh <.app> - start the app the way Finder does (open, no LANG
 #   in the environment) with "--standalone -x /bin/sh <script>".  The script
 #   writes "locale charmap" once and "stty size" once a second for 6 seconds,
-#   then "done".  Checks:
+#   then "done", and stays until the window has been captured.  Checks:
 #   - the script ran to the end: the shell was not ended early;
 #   - the first and the last "stty size" are not "0 0";
 #   - the shell's character set is UTF-8 (Japanese file names are shown);
@@ -11,9 +11,13 @@
 #     not set) discards what the shell has written, e.g. its prompt;
 #   - every .dylib/.so the app's processes have mapped is inside the app,
 #     /usr/lib or /System (lsof);
+#   - the window is drawn: it is not a single colour (the shell runs even
+#     when the app's drawing never finishes).  The picture is kept in
+#     tests/out/session-<app>.png;
 #   - no new crash report for ptyxis appeared.
 #   ALLOW_ABSOLUTE=1  accept libraries outside the app (before bundling)
-# Exit 0 / 1 / 3 (the app is already running, or open fails).
+# Exit 0 / 1 / 3 (the app is already running, open fails, or nothing failed
+# but the window cannot be captured, e.g. the screen is locked).
 T=$(cd "$(dirname "$0")" && pwd)
 . "$T/lib.sh"
 APP=${1:?usage: check-session.sh <.app>}
@@ -24,6 +28,9 @@ APP=${1:?usage: check-session.sh <.app>}
 APP=$(cd "$APP" 2>/dev/null && /bin/pwd -P) || precond "no such app: $1"
 EXE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist" 2>/dev/null) || precond "no CFBundleExecutable"
 pgrep -x "$EXE" > /dev/null && precond "$EXE is already running"
+need_gatehelper
+SHOT=$T/out/session-$(basename "$APP" .app).png
+mkdir -p "$T/out" && rm -f "$SHOT" "$SHOT.txt"
 W=$(mktemp -d /tmp/check-session.XXXXXX)
 REPORTS=$HOME/Library/Logs/DiagnosticReports
 crashes () { ls "$REPORTS" 2>/dev/null | grep -i -c -E '^(ptyxis|ptyxis-agent)_'; }
@@ -44,6 +51,11 @@ for i in 1 2 3 4 5 6; do
 	sleep 1
 done
 echo done >> "$W/out.txt"
+i=0
+while [ ! -e "$W/captured" ]; do
+	[ \$i -ge 120 ] && { touch "$W/expired"; break; }
+	sleep 0.5; i=\$((i + 1))
+done
 RUN
 pids=""
 cleanup () { for p in $pids; do kill "$p" 2>/dev/null; done; rm -rf "$W"; }
@@ -53,13 +65,30 @@ open -n "$APP" --args --standalone -x "/bin/sh $W/run.sh" || precond "open faile
 # the app's processes while they run.
 i=0
 while [ $i -lt 60 ]; do
-	pids=$(pgrep -f "$APP/" | tr '\n' ' ')
+	# (by name too: open starts an app in /private/tmp as /tmp/...)
+	pids=$({ pgrep -f "$APP/"; pgrep -x "$EXE"; } | sort -u | tr '\n' ' ')
 	# lsof writes bytes outside ASCII as the text \xNN: turn them back
 	for p in $pids; do lsof -p "$p" -Fn 2>/dev/null | sed -n 's/^n//p' \
 		| /usr/bin/perl -pe 's/\\x([0-9a-fA-F]{2})/chr(hex($1))/ge' >> "$W/maps"; done
 	grep -q '^done$' "$W/out.txt" 2>/dev/null && break
 	sleep 0.5; i=$((i + 1))
 done
+# The window, while the script keeps the app open
+shot=""
+main=$(pgrep -nx "$EXE")
+if [ -n "$main" ]; then
+	# (1 second: open fails with -10810 when the helper ends at once)
+	t0=$(date +%s)
+	open -W -n "$HELPER" --args "$main" 1 "$SHOT" 2> "$W/open.err"
+	i=0
+	while [ ! -s "$SHOT.txt" ] && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
+	[ -s "$SHOT.txt" ] || cat "$W/open.err"
+	t1=$(($(date +%s) - t0))
+	shot=$(cat "$SHOT.txt" 2>/dev/null)
+	# the app was allowed to end before the picture: it says nothing
+	[ -e "$W/expired" ] && shot="the capture took $t1 s and the app had ended"
+fi
+touch "$W/captured"
 sleep 1
 echo "  the script wrote:"; sed 's/^/    /' "$W/out.txt" 2>/dev/null
 grep -q '^done$' "$W/out.txt" 2>/dev/null && pass "the shell ran for 6 seconds" \
@@ -92,6 +121,15 @@ else
 		pass "$(printf '%s\n' "$libs" | wc -l | tr -d ' ') libraries loaded, none from outside the app${bad:+ (outside accepted: ALLOW_ABSOLUTE)}"
 	fi
 fi
+unmeasured=""
+case "$main:$shot" in
+:*) fail "no window: $EXE was not running after the script" ;;
+*:rc=0\ *) pass "the window is drawn" ;;
+*:rc=1[012]\ *) fail "the window is not drawn: ${shot#* }" ;;
+*) unmeasured=${shot:-gatehelper gave no result} ;;
+esac
 after=$(crashes)
 [ "$after" -le "$before" ] && pass "no new crash report" || fail "$((after - before)) new crash report(s) in $REPORTS"
+[ -n "$unmeasured" ] && [ "$_fails" -eq 0 ] && precond "the window could not be judged: $unmeasured"
+[ -n "$unmeasured" ] && echo "NOTE the window could not be judged: $unmeasured"
 finish

@@ -9,3 +9,11 @@ pass () { printf 'PASS %s\n' "$*"; }
 fail () { printf 'FAIL %s\n' "$*"; _fails=$((_fails + 1)); }
 precond () { printf 'PRECONDITION %s\n' "$*"; exit 3; }
 finish () { [ "$_fails" -eq 0 ] && exit 0; printf '%s item(s) failed\n' "$_fails"; exit 1; }
+# need_gatehelper: set HELPER to gatehelper.app (oldmac/tests/gate-window),
+# which judges the picture of a window; built when missing or out of date
+need_gatehelper () {
+	_g=$T/../oldmac/tests/gate-window
+	HELPER=$_g/gatehelper.app
+	[ "$HELPER/Contents/MacOS/gatehelper" -nt "$_g/gatehelper.c" ] || make -s -C "$_g" -B gatehelper.app > /dev/null \
+		|| precond "cannot build gatehelper"
+}

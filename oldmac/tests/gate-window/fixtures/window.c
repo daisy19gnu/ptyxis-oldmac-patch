@@ -1,4 +1,5 @@
-/* C + Cocoa でウィンドウを出す。-DWITH_TEXT なら文字を描く (rc=0)、無ければ空のウィンドウ (rc=12) */
+/* C + Cocoa でウィンドウを出す。-DWITH_TEXT なら文字を描く (rc=0)、無ければ空のウィンドウ (rc=12)。
+ * -DUNDRAWN なら中身が透明で、ウィンドウのボタンだけがあるウィンドウ (rc=12) */
 #include <objc/runtime.h>
 #include <objc/message.h>
 #include <CoreGraphics/CoreGraphics.h>
@@ -25,6 +26,20 @@ int main(void) {
         ((void (*)(id, SEL, BOOL))objc_msgSend)(label, S("setEditable:"), NO);
     }
     MSG(MSG(win, S("contentView")), S("addSubview:"), label);
+#endif
+#ifdef UNDRAWN
+    /* 描画が終わらない GTK のウィンドウの形: 中身は透明で、AppKit のボタンだけが低い位置に見える */
+    ((void (*)(id, SEL, unsigned long))objc_msgSend)(win, S("setStyleMask:"), 1 | 2 | 4 | 8 | (1UL << 15));
+    ((void (*)(id, SEL, BOOL))objc_msgSend)(win, S("setTitlebarAppearsTransparent:"), YES);
+    ((void (*)(id, SEL, long))objc_msgSend)(win, S("setTitleVisibility:"), 1);
+    ((void (*)(id, SEL, BOOL))objc_msgSend)(win, S("setOpaque:"), NO);
+    MSG(win, S("setBackgroundColor:"), MSG(CLS("NSColor"), S("clearColor")));
+    for (long b = 0; b < 3; b++) {
+        CGPoint o = {13 + 20 * b, 172};  /* 上端から 14〜25 行目 (2026-12-24、macOS 15.8.3 の Ptyxis で実測) */
+        id button = ((id (*)(id, SEL, long))objc_msgSend)(win, S("standardWindowButton:"), b);
+        MSG(MSG(win, S("contentView")), S("addSubview:"), button);
+        ((void (*)(id, SEL, CGPoint))objc_msgSend)(button, S("setFrameOrigin:"), o);
+    }
 #endif
     MSG(win, S("makeKeyAndOrderFront:"), (id)0);
     ((void (*)(id, SEL, BOOL))objc_msgSend)(app, S("activateIgnoringOtherApps:"), YES);

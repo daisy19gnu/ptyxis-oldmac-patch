@@ -137,11 +137,11 @@ GUI を使う検査は、Mac にログインし、画面がロックされてい
 
 | 検査 | 確かめること |
 |------|-------------|
-| `check-dmg.sh <.dmg> [release/sources-manifest.txt]` | .dmg の中身、ライセンスの一覧と Release のソースの一致、マウントした .dmg からと `~/アプリ/My Apps/` へコピーしてからの起動 |
+| `check-dmg.sh <.dmg> [release/sources-manifest.txt]` | .dmg の中身、ライセンスの一覧と Release のソースの一致、マウントした .dmg からと `~/アプリ/My Apps/` へコピーしてからの起動。イメージを取り外せないときは、消さずに場所を表示する |
 | `check-deps.sh <.app>` | .app の中の Mach-O が .app の外のライブラリを参照しない |
 | `check-weak.sh <.app>` | 弱参照のシンボルが 10.11 で解決できる |
 | `check-window.sh <.app>` | ウィンドウが出て、中身が描かれる |
-| `check-session.sh <.app>` | シェルが動き続け、大きさが 0 でなく、UTF-8 と IUTF8 が設定され、起動用プログラムの環境変数を受け取らず、ライブラリをすべて .app の中から読む |
+| `check-session.sh <.app>` | シェルが動き続け、大きさが 0 でなく、UTF-8 と IUTF8 が設定され、起動用プログラムの環境変数を受け取らず、ライブラリをすべて .app の中から読む。ウィンドウの中身が描かれている (撮影できないときは終了コード 3) |
 | `check-icons.sh <.app> <Ptyxis のソース>` | Ptyxis が使うアイコンがすべて見つかる |
 | `check-translations.sh <.app>` | Ptyxis の文字がシステムの言語 (日本語) で出る |
 | `check-preedit.sh` | 日本語入力の変換中の表示 (macOS 版の検査をそのまま、x86_64 向けに 1 か所直して使う) |
@@ -151,7 +151,7 @@ GUI を使う検査は、Mac にログインし、画面がロックされてい
 | `check-private.sh` | 機械の名前や個人のパスが repo に入っていない (Linux で。機械の名前の一覧は repo に置かず、`~/.config/ptyxis-oldmac/private-hosts` か `PRIVATE_HOSTS_FILE` から読む。一覧が無ければ前提条件エラー) |
 | `check-readme-versions.sh` | この README の同梱パッケージの表が最後のビルドと合う (Linux で) |
 
-検査そのものは `tests/test_static_checks.sh`・`tests/test_runtime_checks.sh`・`tests/test_check_private.sh` で、
+検査そのものは `tests/test_static_checks.sh`・`tests/test_runtime_checks.sh`・`tests/test_window_judge.sh`・`tests/test_check_private.sh` で、
 壊した見本を見分けられることを確かめています。パッケージの一覧とライセンスの集め方は
 `tests/test_list_packages.sh`・`tests/test_make_licenses.sh` (Linux で) で、パスの検査は `tests/test_check_build_paths.sh` (Linux と Mac で) で確かめます。
 

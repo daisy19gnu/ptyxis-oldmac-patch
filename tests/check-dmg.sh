@@ -29,7 +29,20 @@ made_apps=0
 cleanup () {
 	[ -n "$COPYDIR" ] && rm -rf "$COPYDIR"
 	[ "$made_apps" = 1 ] && rmdir "$APPS" "$HOME/アプリ" 2>/dev/null
-	hdiutil detach -quiet "$M" 2>/dev/null
+	# macOS can hold a new volume for a while, and detach then fails.  rmdir
+	# refuses a folder with a volume on it, so rm never runs over the image.
+	n=0
+	until rmdir "$M" 2>/dev/null || [ ! -d "$M" ]; do
+		if [ $n -ge 7 ]; then
+			echo "NOTE the image is still mounted; detach it with: hdiutil detach -force $M"
+			return
+		fi
+		[ $n -gt 0 ] && sleep 1
+		# (the volume is read-only: -force loses nothing)
+		if [ $n -lt 5 ]; then hdiutil detach -quiet "$M" 2>/dev/null
+		else hdiutil detach -quiet -force "$M" 2>/dev/null; fi
+		n=$((n + 1))
+	done
 	rm -rf "$W"
 }
 trap cleanup EXIT

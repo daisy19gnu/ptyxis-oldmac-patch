@@ -29,4 +29,26 @@ expect 0 "check-dmg: LSMinimumSystemVersion 10.11" env CHECK_DMG_STATIC=1 "$T/ch
 "$T/fixtures/make-dmg.sh" 10.11 "$W/home.dmg" homepath > /dev/null || exit 3
 expect 1 "check-dmg: a path into a home folder in the app" env CHECK_DMG_STATIC=1 "$T/check-dmg.sh" "$W/home.dmg"
 expect 3 "check-dmg: no such image" "$T/check-dmg.sh" "$W/none.dmg"
+
+# A volume that cannot be detached at once: check-dmg must not run rm over
+# it, and must not leave it behind when it can be detached after all.
+mkdir "$W/bin" && cp "$T/fixtures/hdiutil-busy.sh" "$W/bin/hdiutil"
+busy () {  # busy <left|gone> <description> <VAR=value>
+	expect 0 "check-dmg: $2: the result is still PASS" env CHECK_DMG_STATIC=1 PATH="$W/bin:$PATH" "$3" "$T/check-dmg.sh" "$W/good.dmg"
+	if grep -q '^rm: ' "$W/out"; then echo "FAIL check-dmg: $2: rm ran over the mounted image ($(grep -c '^rm: ' "$W/out") errors)"; fails=1
+	else echo "PASS check-dmg: $2: rm did not touch the image"; fi
+	hdiutil info | sed -n 's|^/dev/.*\(/private/tmp/check-dmg\.[^/]*/mnt\)$|\1|p' > "$W/mounted"
+	if [ -s "$W/mounted" ]; then state=left; else state=gone; fi
+	if [ "$state" = "$1" ]; then echo "PASS check-dmg: $2: the image is $1"; else echo "FAIL check-dmg: $2: the image is $state, want $1"; fails=1; fi
+	if [ "$state" = left ]; then
+		m=$(head -1 "$W/mounted")
+		if grep -q "still mounted.*${m#/private}" "$W/out"; then echo "PASS check-dmg: $2: it says where the image is still mounted"
+		else echo "FAIL check-dmg: $2: nothing says that the image is still mounted"; fails=1; fi
+		while read -r m; do hdiutil detach -quiet -force "$m" && rmdir "$m" && rm -rf "$(dirname "$m")"; done < "$W/mounted"
+	fi
+}
+hdiutil info | grep -q '/tmp/check-dmg\.' && { echo "PRECONDITION an image of check-dmg is already mounted"; exit 3; }
+busy gone "in use for 3 seconds" BUSY_HOLD=3
+busy gone "in use for longer than it waits" BUSY_HOLD=60
+busy left "detach always refused" BUSY_REFUSE=1
 exit $fails

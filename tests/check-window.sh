@@ -8,7 +8,7 @@ T=$(cd "$(dirname "$0")" && pwd)
 APP=${1:?usage: check-window.sh <.app> [seconds]}
 [ -d "$APP" ] || precond "no such app: $APP"
 G=$T/../oldmac/tests
-[ -d "$G/gate-window/gatehelper.app" ] || make -s -C "$G/gate-window" gatehelper.app > /dev/null || precond "cannot build gatehelper"
+need_gatehelper
 "$G/gate-window.sh" "$APP" "${2:-5}"
 rc=$?
 case $rc in

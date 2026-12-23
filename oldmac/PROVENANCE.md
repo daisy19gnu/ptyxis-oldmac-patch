@@ -31,3 +31,4 @@
 | `scripts/fetch.sh` | `OLDMAC_SOURCES` (使う sources.tsv) と `OLDMAC_REMOTE_DIR` (送り先) を足した。未指定なら元と同じ | Ptyxis の依存を別の一覧と置き場所で扱うため |
 | (配置) | BlinkGTK-OldMac の oldmac_compat を `compat/` から `oldmac_compat/` に移した | oldmac-build の `compat/` と名前が重なるため |
 | `scripts/recipes/_meson.sh` | `MESON_LIBRARY` を足した (既定 shared。未指定なら元と同じ) | libadwaita が静的に取り込む ministream を、静的ライブラリとして作るため |
+| `tests/gate-window/gatehelper.c`、`tests/gate-window/fixtures/window.c`、`window-png.c` (追加) | 画面収録の許可が無いときは判定しない。左上のウィンドウのボタンを画素から探して判定から除く。その見本 (`-DUNDRAWN`) を足した | 中身が描かれないウィンドウを `tests/check-session.sh` で見つけるため |
