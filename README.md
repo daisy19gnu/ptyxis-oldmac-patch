@@ -168,6 +168,9 @@ GUI を使う検査は、Mac にログインし、画面がロックされてい
 - 確認した Mac は MacBookAir4,1 だけです。描画は GTK の判定に任せ、HD Graphics 3000 では cairo、
   それ以外では OpenGL を使います。表示が崩れるときは、ターミナルから
   `GSK_RENDERER=cairo /Applications/Ptyxis.app/Contents/MacOS/ptyxis` で起動すると cairo で描きます。
+- GPU の無い仮想マシンの macOS 15.8.3 では、ウィンドウの枠だけが出て、中身が表示されませんでした
+  (2026-12-23、r2 の .dmg で確認。90 秒待っても変わらず)。上の `GSK_RENDERER=cairo` を付けて起動すると、
+  表示も入力も正常でした。GPU のある Mac の macOS 15 では確認していません。
 - GLib・GTK・libadwaita・VTE の文字は英語のままです。GLib は土台のビルドで翻訳を無効にしており、
   ほかの 3 つはビルド時に決まった場所 (.app では、どこにも無い `/var/empty` の下のパスに置き換えています) で翻訳を探すため、.app の中の翻訳を読みません。Ptyxis の文字は翻訳されます。
 - まれに、シェルが起動した直後の 1 秒ほど、端末の大きさが 0 と見えることがあります (2026-12-22 の測定で約 45 回に 1 回)。
