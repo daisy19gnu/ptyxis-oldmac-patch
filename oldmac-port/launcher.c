@@ -20,6 +20,11 @@
  * @LOADERDIR@ replaced by the loaders' folder.  It is written outside the
  * app so that the app also runs from a read-only place (the .dmg); when
  * the caches folder cannot be written, $TMPDIR is used.
+ *
+ * macOS adds the argument -psn_<n>_<n> (a process serial number) when a
+ * downloaded app is opened for the first time after Gatekeeper's question
+ * (seen on 10.13.6 and 10.15.7, not on 11.7.11, 2026-12-25).  Ptyxis would
+ * end with "Unknown option", so it is not passed on.
  */
 #include <errno.h>
 #include <limits.h>
@@ -179,6 +184,24 @@ save_env (const char *name)
   free (val);
 }
 
+/* Whether arg is -psn_<digits>_<digits>. */
+static int
+is_serial_number (const char *arg)
+{
+  static const char digits[] = "0123456789";
+  size_t n;
+
+  if (strncmp (arg, "-psn_", 5) != 0)
+    return 0;
+  arg += 5;
+  n = strspn (arg, digits);
+  if (n == 0 || arg[n] != '_')
+    return 0;
+  arg += n + 1;
+  n = strspn (arg, digits);
+  return n > 0 && arg[n] == '\0';
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -189,7 +212,6 @@ main (int argc, char *argv[])
   char *tmpl, *content, *cache = NULL, *s, *xdg;
   size_t len;
 
-  (void) argc;
   if (_NSGetExecutablePath (exe, &size) != 0)
     {
       fprintf (stderr, "Ptyxis: the path of the launcher is too long\n");
@@ -251,6 +273,9 @@ main (int argc, char *argv[])
     fprintf (stderr, "Ptyxis: cannot write loaders.cache; images may not load\n");
 
   snprintf (buf, sizeof buf, "%s/bin/ptyxis", res);
+  /* (argv ends with NULL, which moves too) */
+  if (argc > 1 && is_serial_number (argv[1]))
+    memmove (&argv[1], &argv[2], (size_t) (argc - 1) * sizeof argv[0]);
   argv[0] = buf;
   execv (buf, argv);
   die ("cannot start", buf);

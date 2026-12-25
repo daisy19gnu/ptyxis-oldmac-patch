@@ -1,6 +1,8 @@
 /* window-png <出力 PNG> <倍率> <種類>: 判定に渡す 400x200 点のウィンドウの画像を作る。
  * ボタンの位置は macOS 15.8.3 の Ptyxis で測ったもの (上端から 14〜25 行目、2026-12-24)。
  *   buttons 透明な中身と 3 色のボタン / grey 同じく灰色のボタン (前面でないとき) / empty ボタンも無い
+ *   line ボタンと、ヘッダーバーの下の横線 1 本だけ (macOS 10.13.6 の Ptyxis で中身が描かれないとき、2026-12-25)
+ *   low 同じ横線が、ヘッダーバーより下にある (中身) / thick 太い横線 (中身)
  *   mark ボタンのすぐ右下に小さな中身がある / two 丸が 2 つだけ (ボタンではない) */
 #include <ApplicationServices/ApplicationServices.h>
 #include <ImageIO/ImageIO.h>
@@ -19,6 +21,12 @@ int main(int argc, char **argv) {
         if (!strcmp(kind, "grey")) CGContextSetRGBFillColor(c, .8, .8, .8, 1);
         else CGContextSetRGBFillColor(c, rgb[i][0], rgb[i][1], rgb[i][2], 1);
         CGContextFillEllipseInRect(c, CGRectMake(13 + 20 * i, 200 - 26, 12, 12));
+    }
+    int line = !strcmp(kind, "line"), low = !strcmp(kind, "low"), thick = !strcmp(kind, "thick");
+    if (line || low || thick) {
+        CGFloat t = thick ? 4 : 1;
+        CGContextSetRGBFillColor(c, .855, .855, .855, 1);
+        CGContextFillRect(c, CGRectMake(0, 200 - (low ? 100 : 37) - t, 400, t));
     }
     if (!strcmp(kind, "mark")) {
         CGContextSetRGBFillColor(c, .2, .2, .2, 1);

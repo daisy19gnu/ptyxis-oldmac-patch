@@ -128,6 +128,19 @@ static void remove_buttons(int *diff, size_t w, size_t h, size_t scale) {
     }
 }
 
+/* 中身が描かれなくても、タイトルバーの下の横線 1 本は AppKit が描く (macOS 10.13.6 の Ptyxis で実測、
+ * 2026-12-25: 上端から 37 行目、高さ 1 画素、全幅)。上から 60 点の中の、1 点以下の高さの全幅の線を diff から消す */
+static void remove_line(int *diff, size_t w, size_t h, size_t scale, size_t edge) {
+    size_t run = 0;
+    for (size_t y = 0; y < h && y <= 60 * scale; y++) {
+        size_t x = edge;
+        while (x < w - edge && diff[y * w + x]) x++;
+        if (x == w - edge) { run++; continue; }
+        if (run && run <= scale) memset(diff + (y - run) * w, 0, run * w * sizeof *diff);
+        run = 0;
+    }
+}
+
 static int is_uniform(CGImageRef img, size_t scale, size_t *w_out, size_t *h_out) {
     size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
     size_t top = SKIP_TOP * scale, edge = SKIP_EDGE * scale;
@@ -146,6 +159,7 @@ static int is_uniform(CGImageRef img, size_t scale, size_t *w_out, size_t *h_out
             for (int c = 0; c < 3; c++)
                 if (abs((int)px[(y * w + x) * 4 + c] - (int)base[c]) >= 8) diff[y * w + x] = 1;
     remove_buttons(diff, w, h, scale);
+    remove_line(diff, w, h, scale, edge);
     int uniform = 1;
     for (size_t p = top * w; p < w * h && uniform; p++) if (diff[p]) uniform = 0;
     CGContextRelease(ctx); CGColorSpaceRelease(cs); free(px); free(diff);

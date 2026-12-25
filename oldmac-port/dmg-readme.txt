@@ -11,6 +11,8 @@ Ptyxis.app の中に入れています。Homebrew などを入れる必要はあ
 2. 初めて開くときは、Control キーを押しながら Ptyxis.app をクリックし、
    「開く」を選びます。「開発元が未確認」と表示されたら、もう一度
    「開く」を押します。この版は署名していません。
+   macOS 10.15 では、1 回目の画面に「開く」がありません。「キャンセル」
+   を押し、同じ操作をもう一度すると「開く」が出ます。
 
 確認した機種
 ------------
@@ -20,6 +22,9 @@ Ptyxis.app の中に入れています。Homebrew などを入れる必要はあ
 起動すると cairo で描画します。
 
   GSK_RENDERER=cairo /Applications/Ptyxis.app/Contents/MacOS/ptyxis
+
+GPU の無い仮想マシンの macOS 10.13、10.15、11、15 では、このように
+起動しないとウィンドウの中身が表示されません。
 
 既知の制限
 ----------
@@ -48,6 +53,8 @@ Install
 2. The first time, hold Control, click Ptyxis.app and choose "Open". If
    OS X says the developer cannot be identified, click "Open" again.
    This build is not signed.
+   On macOS 10.15 the first dialog has no "Open" button: click "Cancel"
+   and do the same again, and the second one has it.
 
 Tested machines
 ---------------
@@ -57,6 +64,9 @@ graphics. If the window does not draw correctly on another Mac, start it
 from Terminal like this to draw with cairo:
 
   GSK_RENDERER=cairo /Applications/Ptyxis.app/Contents/MacOS/ptyxis
+
+In a virtual machine without a GPU (macOS 10.13, 10.15, 11 and 15) the
+window stays empty unless it is started like this.
 
 Known limits
 ------------
