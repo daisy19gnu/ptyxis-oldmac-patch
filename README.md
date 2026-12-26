@@ -14,7 +14,7 @@ Ptyxis は GTK4/libadwaita ベースの GNOME ターミナルエミュレータ�
 | 項目 | バージョン |
 |------|-----------|
 | Ptyxis | **50.1** (`oldmac-port/VERSION`) |
-| パッチリビジョン | r3 (`oldmac-port/REVISION`) |
+| パッチリビジョン | r4 (`oldmac-port/REVISION`) |
 | 確認した Mac | MacBookAir4,1 (Intel HD Graphics 3000)、OS X 10.11.6 |
 | Mac のコンパイラ | Xcode 8.2 (Apple LLVM 8.0.0) |
 | クロスビルドのコンパイラ | VTE は clang 23.1.8 (Fedora、meson のログで確認)。libc++ は 2026-12-20 に LLVM 23.1.6 のソースから作った物 |
@@ -81,7 +81,7 @@ GTK・GLib などは、OS X 10.11 向けに GTK4 一式をソースからビル�
 │   ├── build-on-mac.sh    # Mac で: パッチを当てて meson でビルド
 │   ├── make-app.sh        # Mac で: ライブラリをすべて入れた Ptyxis.app を作る
 │   ├── list-packages.sh   # .app に入った物のパッケージの一覧 (分からない物があれば止める)
-│   ├── launcher.c         # Ptyxis.app の起動用プログラム (設定とアイコンの場所を .app の中に向け、macOS が初回に付ける引数を除く)
+│   ├── launcher.c         # Ptyxis.app の起動用プログラム (設定とアイコンの場所を .app の中に向け、macOS が初回に付ける引数を除き、GPU が無ければ cairo で描かせる)
 │   ├── make-licenses.sh   # Linux で: .dmg の Licenses フォルダを作る
 │   ├── licenses.tsv       # meson.build にライセンスが書かれていないパッケージのライセンスと根拠
 │   ├── static-parts.tsv   # 静的にリンクして中に入っている物
@@ -102,7 +102,7 @@ GTK・GLib などは、OS X 10.11 向けに GTK4 一式をソースからビル�
 
 | 足したパッチ | 内容 |
 |-------------|------|
-| patch-agent_ptyxis-agent_c-oldmac-env | 起動用プログラムが .app の中に向けた環境変数を、シェルには元の値で渡す (端末で動かす Homebrew などのプログラムが .app のファイルを読まないように) |
+| patch-agent_ptyxis-agent_c-oldmac-env | 起動用プログラムが .app の中に向けた環境変数と、GPU が無いときの `GSK_RENDERER` を、シェルには元の値で渡す (端末で動かす Homebrew などのプログラムが .app のファイルを読まないように) |
 | patch-agent_ptyxis-run-context_c-iutf8-oldmac | シェルを起動する前に、子の側で端末に IUTF8 を設定する (10.11 では master 側で termios を設定すると、まだ読んでいない子の出力が消える) |
 | patch-src_main_c-oldmac-locale | Finder から起動したとき、システムの言語の設定から LANG を決める |
 | patch-src_meson_build-oldmac-locale | 上のために CoreFoundation をリンクする |
@@ -152,12 +152,12 @@ GUI を使う検査は、Mac にログインし、画面がロックされてい
 | `check-readme-versions.sh` | この README の同梱パッケージの表が最後のビルドと合う (Linux で) |
 
 検査そのものは `tests/test_static_checks.sh`・`tests/test_runtime_checks.sh`・`tests/test_window_judge.sh`・`tests/test_check_private.sh` で、
-壊した見本を見分けられることを確かめています。起動用プログラムが渡す引数は `tests/test_launcher.sh` (Mac で) で確かめます。パッケージの一覧とライセンスの集め方は
+壊した見本を見分けられることを確かめています。起動用プログラムが渡す引数と描画方式の選び方は `tests/test_launcher.sh` (Mac で) で確かめます。パッケージの一覧とライセンスの集め方は
 `tests/test_list_packages.sh`・`tests/test_make_licenses.sh` (Linux で) で、パスの検査は `tests/test_check_build_paths.sh` (Linux と Mac で) で確かめます。
 
-## 動作確認状況 (2026-12-25、MacBookAir4,1、OS X 10.11.6)
+## 動作確認状況 (2026-12-26、MacBookAir4,1、OS X 10.11.6)
 
-`dist/Ptyxis-50.1-r3-x86_64-10.11.dmg` で、上の検査はすべて PASS しました。
+`dist/Ptyxis-50.1-r4-x86_64-10.11.dmg` で、上の検査はすべて PASS しました。
 
 - マウントした .dmg から、また `~/アプリ/My Apps/` へコピーして起動でき、読み込むライブラリ 33 個はすべて .app の中の物
 - ウィンドウ、新しいタブとメニューのアイコン、日本語のタイトルを、スクリーンショットで確かめた
@@ -165,12 +165,13 @@ GUI を使う検査は、Mac にログインし、画面がロックされてい
 
 ## 既知の制限
 
-- 確認した実機の Mac は MacBookAir4,1 だけです。描画は GTK の判定に任せ、HD Graphics 3000 では cairo、
+- 確認した実機の Mac は MacBookAir4,1 だけです。描画は HD Graphics 3000 と、GPU の無い仮想マシンでは cairo、
   それ以外では OpenGL を使います。表示が崩れるときは、ターミナルから
   `GSK_RENDERER=cairo /Applications/Ptyxis.app/Contents/MacOS/ptyxis` で起動すると cairo で描きます。
-- GPU の無い仮想マシンの macOS 10.13.6、10.15.7、11.7.11、15.8.3 では、ウィンドウの枠だけが出て、中身が表示されませんでした
-  (15 は 2026-12-23 に r2 で、ほかは 2026-12-25 に r3 で確認)。上の `GSK_RENDERER=cairo` を付けて起動すると、
-  4 つの版とも表示、入力、フルスクリーンが正常でした (10.13 のフルスクリーンは r2 で確認)。GPU のある Mac の 10.12 以降では確認していません。
+- GPU の無い仮想マシンの macOS 10.13.6、10.15.7、11.7.11 で、r4 の表示、入力、フルスクリーンが正常なことを確かめました (2026-12-26)。
+  r3 までは、`GSK_RENDERER=cairo` を付けないとウィンドウの中身が表示されませんでした。r4 では起動用プログラムが、
+  macOS の OpenGL の描画装置に GPU の物が 1 つも無いことを調べて、自動で付けます (`GSK_RENDERER` を自分で設定しているときは変えません)。
+  15.8.3 では、cairo なら正常なことを r2 で確かめましたが、r4 は確認していません。GPU のある Mac の 10.12 以降でも確認していません。
 - GLib・GTK・libadwaita・VTE の文字は英語のままです。GLib は土台のビルドで翻訳を無効にしており、
   ほかの 3 つはビルド時に決まった場所 (.app では、どこにも無い `/var/empty` の下のパスに置き換えています) で翻訳を探すため、.app の中の翻訳を読みません。Ptyxis の文字は翻訳されます。
 - シェルが起動した直後のごく短い間、端末の大きさが 0 と見えることがあります。10.11 ではまれですが

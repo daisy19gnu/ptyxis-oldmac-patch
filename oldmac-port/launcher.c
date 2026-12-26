@@ -25,7 +25,14 @@
  * downloaded app is opened for the first time after Gatekeeper's question
  * (seen on 10.13.6 and 10.15.7, not on 11.7.11, 2026-12-25).  Ptyxis would
  * end with "Unknown option", so it is not passed on.
+ *
+ * Without a GPU (a virtual machine), GTK's OpenGL renderer never finishes
+ * its first frame in Apple's software renderer and the window stays empty
+ * (10.13.6, 10.15.7, 11.7.11 and 15.8.3, GTK 4.24.2, 2026-12-25).  When no
+ * OpenGL renderer of the system is accelerated, GSK_RENDERER=cairo is set,
+ * unless the user has set GSK_RENDERER.
  */
+#include <OpenGL/OpenGL.h>
 #include <errno.h>
 #include <limits.h>
 #include <mach-o/dyld.h>
@@ -202,6 +209,23 @@ is_serial_number (const char *arg)
   return n > 0 && arg[n] == '\0';
 }
 
+/* Whether the system has OpenGL renderers and none of them is a GPU's.
+ * (No OpenGL context is made.) */
+static int
+only_software_gl (void)
+{
+  CGLRendererInfoObj info;
+  GLint i, n = 0, accelerated = 0;
+
+  if (CGLQueryRendererInfo (0xffffffff, &info, &n) != kCGLNoError)
+    return 0;
+  for (i = 0; i < n && !accelerated; i++)
+    if (CGLDescribeRenderer (info, i, kCGLRPAccelerated, &accelerated) != kCGLNoError)
+      accelerated = 1;
+  CGLDestroyRendererInfo (info);
+  return n > 0 && !accelerated;
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -209,6 +233,7 @@ main (int argc, char *argv[])
   uint32_t size = sizeof exe;
   const char *home = getenv ("HOME");
   const char *data_dirs = getenv ("XDG_DATA_DIRS");
+  const char *renderer = getenv ("GSK_RENDERER");
   char *tmpl, *content, *cache = NULL, *s, *xdg;
   size_t len;
 
@@ -271,6 +296,12 @@ main (int argc, char *argv[])
     setenv ("GDK_PIXBUF_MODULE_FILE", cache, 1);
   else
     fprintf (stderr, "Ptyxis: cannot write loaders.cache; images may not load\n");
+
+  if ((renderer == NULL || renderer[0] == '\0') && only_software_gl ())
+    {
+      save_env ("GSK_RENDERER");
+      setenv ("GSK_RENDERER", "cairo", 1);
+    }
 
   snprintf (buf, sizeof buf, "%s/bin/ptyxis", res);
   /* (argv ends with NULL, which moves too) */

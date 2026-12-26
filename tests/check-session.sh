@@ -43,7 +43,7 @@ echo "charmap \$(locale charmap)" >> "$W/out.txt"
 # The launcher points these into the app for Ptyxis; the shell must get the
 # values from before the launcher, or a GLib program run in the terminal
 # (Homebrew's, MacPorts') reads the app's schemas and loaders
-for v in GSETTINGS_SCHEMA_DIR XDG_DATA_DIRS GDK_PIXBUF_MODULE_FILE; do
+for v in GSETTINGS_SCHEMA_DIR XDG_DATA_DIRS GDK_PIXBUF_MODULE_FILE GSK_RENDERER; do
 	eval "echo \"appenv \$v=\\\${\$v-}\"" >> "$W/out.txt"
 done
 for i in 1 2 3 4 5 6; do
@@ -100,6 +100,9 @@ case "$last" in ''|'0 0') fail "the last stty size is '$last'" ;; *) pass "the l
 cs=$(sed -n 's/^charmap //p' "$W/out.txt" 2>/dev/null)
 [ "$cs" = UTF-8 ] && pass "the shell's character set is UTF-8" || fail "the shell's character set is '$cs', not UTF-8"
 leak=$(grep '^appenv ' "$W/out.txt" 2>/dev/null | grep -E '/Contents/Resources/|/Ptyxis-OldMac/' | sed 's/^appenv //')
+# (GSK_RENDERER=cairo is the launcher's too, unless the session has it)
+gsk=$(sed -n 's/^appenv GSK_RENDERER=//p' "$W/out.txt" 2>/dev/null)
+[ "$gsk" = "$(launchctl getenv GSK_RENDERER)" ] || leak="$leak GSK_RENDERER=$gsk"
 if ! grep -q '^appenv ' "$W/out.txt" 2>/dev/null; then
 	fail "the shell's environment was not recorded"
 elif [ -n "$leak" ]; then

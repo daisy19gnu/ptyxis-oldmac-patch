@@ -139,7 +139,7 @@ rm -f "$RES/$PIXBUF/loaders.cache"
 # process is "ptyxis", and tools that find the app by its executable's name
 # (pgrep -x in oldmac/tests/gate-window.sh, tests/check-session.sh) look
 # for that name
-cc -O2 -Wall -Werror -mmacosx-version-min=10.11 -o "$C/MacOS/ptyxis" "$R/oldmac-port/launcher.c"
+cc -O2 -Wall -Werror -mmacosx-version-min=10.11 -o "$C/MacOS/ptyxis" "$R/oldmac-port/launcher.c" -framework OpenGL
 cat > "$C/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

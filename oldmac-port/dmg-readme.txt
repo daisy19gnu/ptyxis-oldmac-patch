@@ -17,14 +17,11 @@ Ptyxis.app の中に入れています。Homebrew などを入れる必要はあ
 確認した機種
 ------------
 動作を確認したのは MacBookAir4,1 (Intel HD Graphics 3000) だけです。
-画面の描画には、HD Graphics 3000 では cairo を、それ以外では OpenGL を
-使います。ほかの機種で表示が崩れるときは、「ターミナル」から次のように
-起動すると cairo で描画します。
+画面の描画には、HD Graphics 3000 と、GPU の無い仮想マシンでは cairo を、
+それ以外では OpenGL を使います。ほかの機種で表示が崩れるときは、
+「ターミナル」から次のように起動すると cairo で描画します。
 
   GSK_RENDERER=cairo /Applications/Ptyxis.app/Contents/MacOS/ptyxis
-
-GPU の無い仮想マシンの macOS 10.13、10.15、11、15 では、このように
-起動しないとウィンドウの中身が表示されません。
 
 既知の制限
 ----------
@@ -59,14 +56,12 @@ Install
 Tested machines
 ---------------
 It has been tested only on a MacBookAir4,1 (Intel HD Graphics 3000).
-Ptyxis draws with cairo on HD Graphics 3000 and with OpenGL on other
-graphics. If the window does not draw correctly on another Mac, start it
-from Terminal like this to draw with cairo:
+Ptyxis draws with cairo on HD Graphics 3000 and in virtual machines
+without a GPU, and with OpenGL on other graphics. If the window does not
+draw correctly on another Mac, start it from Terminal like this to draw
+with cairo:
 
   GSK_RENDERER=cairo /Applications/Ptyxis.app/Contents/MacOS/ptyxis
-
-In a virtual machine without a GPU (macOS 10.13, 10.15, 11 and 15) the
-window stays empty unless it is started like this.
 
 Known limits
 ------------

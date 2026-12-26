@@ -4,7 +4,8 @@ The launcher of the app (oldmac-port/launcher.c) sets
 GSETTINGS_SCHEMA_DIR, XDG_DATA_DIRS and GDK_PIXBUF_MODULE_FILE to the
 app's own schemas, data and image loaders, and the agent passes its
 environment to the shell.  A GLib or GTK program run in the terminal,
-such as one from Homebrew or MacPorts, then read the app's files.  The
+such as one from Homebrew or MacPorts, then read the app's files.  It
+also sets GSK_RENDERER=cairo on a Mac without a GPU.  The
 launcher keeps the earlier values as PTYXIS_OLDMAC_SAVED_<name>; the
 agent puts them back before it does anything else.
 
@@ -24,7 +25,7 @@ agent puts them back before it does anything else.
 +ptyxis_agent_restore_launcher_env (void)
 +{
 +  static const char * const names[] = {
-+    "GSETTINGS_SCHEMA_DIR", "XDG_DATA_DIRS", "GDK_PIXBUF_MODULE_FILE",
++    "GSETTINGS_SCHEMA_DIR", "XDG_DATA_DIRS", "GDK_PIXBUF_MODULE_FILE", "GSK_RENDERER",
 +  };
 +
 +  for (guint i = 0; i < G_N_ELEMENTS (names); i++)
